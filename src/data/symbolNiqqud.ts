@@ -1,0 +1,134 @@
+/**
+ * Accurate Hebrew Niqqud (vocalized text) for the student-facing interface.
+ * Canonical unvocalized words remain unchanged in state, Firestore, TTS, and
+ * moderation checks so communication and filtering stay seamless between
+ * teachers and students.
+ */
+
+export const SYMBOL_NIQQUD_MAP: Record<string, string> = {
+  // רגשות
+  'שמח': 'שָׂמֵחַ',
+  'עצוב': 'עָצוּב',
+  'כועס': 'כּוֹעֵס',
+  'עייף': 'עָיֵף',
+  'מפחד': 'מְפַחֵד',
+  'מתרגש': 'מִתְרַגֵּשׁ',
+  'מבולבל': 'מְבֻלְבָּל',
+  'רגוע': 'רָגוּעַ',
+
+  // פעולות
+  'רוצה': 'רוֹצֶה',
+  'לא רוצה': 'לֹא רוֹצֶה',
+  'לשחק': 'לְשַׂחֵק',
+  'לקרוא': 'לִקְרוֹא',
+  'לכתוב': 'לִכְתּוֹב',
+  'לשמוע': 'לִשְׁמוֹעַ',
+  'ללכת': 'לָלֶכֶת',
+  'לסיים': 'לְסַיֵּם',
+
+  // צרכים
+  'עזרה': 'עֶזְרָה',
+  'הפסקה': 'הַפְסָקָה',
+  'שירותים': 'שֵׁרוּתִים',
+  'מים': 'מַיִם',
+  'אוכל': 'אוֹכֶל',
+  'שקט': 'שֶׁקֶט',
+  'חיבוק': 'חִבּוּק',
+  'די': 'דַּי',
+
+  // בית ספר
+  'מורה': 'מוֹרָה',
+  'כיתה': 'כִּתָּה',
+  'מחברת': 'מַחְבֶּרֶת',
+  'עיפרון': 'עִפָּרוֹן',
+  'מחשב': 'מַחְשֵׁב',
+  'משימה': 'מְשִׂימָה',
+  'קשה לי': 'קָשֶׁה לִי',
+  'הבנתי': 'הֵבַנְתִּי',
+
+  // שאלות
+  'מה': 'מָה',
+  'מי': 'מִי',
+  'איפה': 'אֵיפֹה',
+  'מתי': 'מָתַי',
+  'למה': 'לָמָּה',
+  'אפשר': 'אֶפְשָׁר',
+  'כן': 'כֵּן',
+  'לא': 'לֹא',
+
+  // קישור
+  'אני': 'אֲנִי',
+  'אתה': 'אַתָּה',
+  'את': 'אַתְּ',
+  'וגם': 'וְגַם',
+  'אבל': 'אֲבָל',
+  'עכשיו': 'עַכְשָׁו',
+  'אחר כך': 'אַחַר כָּךְ',
+  'עוד': 'עוֹד',
+
+  // אוכל
+  'כריך': 'כָּרִיךְ',
+  'פרי': 'פְּרִי',
+  'חטיף': 'חָטִיף',
+  'חלב': 'חָלָב',
+  'מיץ': 'מִיץ',
+  'רעב': 'רָעֵב',
+  'צמא': 'צָמֵא',
+  'טעים': 'טָעִים',
+
+  // אנשים
+  'חבר': 'חָבֵר',
+  'חברה': 'חֲבֵרָה',
+  'אמא': 'אִמָּא',
+  'אבא': 'אַבָּא',
+  'יועצת': 'יוֹעֶצֶת',
+  'סייעת': 'סַיַּעַת',
+  'שלום': 'שָׁלוֹם',
+  'תודה': 'תּוֹדָה',
+};
+
+export const FAMILY_NIQQUD_MAP: Record<string, { label: string; roleNote: string }> = {
+  feelings: { label: 'רְגָשׁוֹת', roleNote: 'אֵיךְ אֲנִי מַרְגִּישׁ' },
+  actions: { label: 'פְּעֻלּוֹת', roleNote: 'מָה עוֹשִׂים' },
+  needs: { label: 'צְרָכִים', roleNote: 'מָה אֲנִי צָרִיךְ' },
+  school: { label: 'בֵּית סֵפֶר', roleNote: 'דְּבָרִים בַּכִּתָּה' },
+  questions: { label: 'שְׁאֵלוֹת', roleNote: 'לִשְׁאוֹל וְלַעֲנוֹת' },
+  connectors: { label: 'קִשּׁוּר', roleNote: 'מִלּוֹת חִבּוּר' },
+  food: { label: 'אוֹכֶל', roleNote: 'לֶאֱכֹל וְלִשְׁתּוֹת' },
+  people: { label: 'אֲנָשִׁים', roleNote: 'מִי אִתִּי' },
+};
+
+export function getDisplayWord(word: string, useNiqqud: boolean): string {
+  if (!useNiqqud) return word;
+  return SYMBOL_NIQQUD_MAP[word.trim()] || word;
+}
+
+export function getDisplaySentence(text: string, useNiqqud: boolean): string {
+  if (!useNiqqud) return text;
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+  // Preserve multi-word known phrases first
+  if (SYMBOL_NIQQUD_MAP[trimmed]) return SYMBOL_NIQQUD_MAP[trimmed];
+  return trimmed
+    .split(/(\s+)/)
+    .map((part) => SYMBOL_NIQQUD_MAP[part] || part)
+    .join('');
+}
+
+export function getFamilyLabel(id: string, fallback: string, useNiqqud: boolean): string {
+  if (!useNiqqud) return fallback;
+  return FAMILY_NIQQUD_MAP[id]?.label || fallback;
+}
+
+export function getFamilyRoleNote(id: string, fallback: string, useNiqqud: boolean): string {
+  if (!useNiqqud) return fallback;
+  return FAMILY_NIQQUD_MAP[id]?.roleNote || fallback;
+}
+
+/**
+ * Strips Hebrew Niqqud marks (U+0591..U+05C7) so guide search matches both
+ * vocalized and unvocalized queries effortlessly.
+ */
+export function stripNiqqud(input: string): string {
+  return input.replace(/[\u0591-\u05C7]/g, '');
+}

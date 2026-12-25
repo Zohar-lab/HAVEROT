@@ -2,10 +2,16 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import {
+  hasAcceptedTerms,
+  markTermsAccepted,
+  TERMS_VERSION,
+  TermsOfUseModal,
+} from './components/TermsOfUseModal';
 import { WorkspaceShell } from './components/WorkspaceShell';
 import { auth, googleProvider, testConnection } from './lib/firebase';
 import { isAllowedOrgEmail, normalizeEmail } from './lib/validation';
-import { syncUserProfile } from './lib/workspaceService';
+import { acceptUserTerms, isStaffRole, syncUserProfile } from './lib/workspaceService';
 import type { UserProfile } from './types';
 
 function WorkspaceApp() {
@@ -15,6 +21,8 @@ function WorkspaceApp() {
   const [deniedEmail, setDeniedEmail] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [openTeacherReqAfterAuth, setOpenTeacherReqAfterAuth] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   useEffect(() => {
     void testConnection();
@@ -44,7 +52,22 @@ function WorkspaceApp() {
       void (async () => {
         try {
           const synced = await syncUserProfile(user);
+          const acceptedRemote = synced.termsAcceptedVersion === TERMS_VERSION;
+          const acceptedLocal = hasAcceptedTerms(synced.uid, synced.role);
+          const accepted = acceptedRemote || acceptedLocal;
+
+          if (acceptedRemote) {
+            markTermsAccepted(synced.uid, synced.role);
+          } else if (acceptedLocal) {
+            // Migrate prior local approval to Firestore so it persists across devices
+            void acceptUserTerms(synced.uid, TERMS_VERSION).catch((err) => {
+              console.warn('Could not sync terms acceptance to Firestore:', err);
+            });
+            synced.termsAcceptedVersion = TERMS_VERSION;
+          }
+
           setProfile(synced);
+          setTermsAccepted(accepted);
         } catch (err) {
           setAuthError(
             err instanceof Error ? err.message : 'לא ניתן היה לטעון את הפרופיל הארגוני.',
@@ -85,6 +108,7 @@ function WorkspaceApp() {
       await signOut(auth);
       setProfile(null);
       setDeniedEmail(null);
+      setTermsAccepted(false);
     } finally {
       setAuthBusy(false);
     }
@@ -98,7 +122,7 @@ function WorkspaceApp() {
       >
         <div className="text-center space-y-2.5">
           <img
-            src="/logo.png"
+            src="./logo.png"
             alt="לוגו מאמן תקשורת סמלים"
             className="w-20 h-20 rounded-2xl border border-slate-200/90 bg-white p-1 mx-auto object-contain shadow-xs"
           />
@@ -132,6 +156,32 @@ function WorkspaceApp() {
         authError={authError}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
+        onRequestTeacherAccess={() => {
+          setOpenTeacherReqAfterAuth(true);
+          void handleSignIn();
+        }}
+      />
+    );
+  }
+
+  if (!termsAccepted) {
+    return (
+      <TermsOfUseModal
+        open
+        mode="gate"
+        isStaff={isStaffRole(profile.role)}
+        displayName={profile.displayName}
+        onAccept={() => {
+          markTermsAccepted(profile.uid, profile.role);
+          setTermsAccepted(true);
+          setProfile((prev) =>
+            prev ? { ...prev, termsAcceptedVersion: TERMS_VERSION } : prev,
+          );
+          void acceptUserTerms(profile.uid, TERMS_VERSION).catch((err) => {
+            console.warn('Could not persist terms acceptance to Firestore:', err);
+          });
+        }}
+        onDecline={() => void handleSignOut()}
       />
     );
   }
@@ -140,6 +190,8 @@ function WorkspaceApp() {
     <WorkspaceShell
       me={profile}
       userEmail={normalizeEmail(firebaseUser.email || '')}
+      initialOpenTeacherRequest={openTeacherReqAfterAuth}
+      onTeacherRequestOpened={() => setOpenTeacherReqAfterAuth(false)}
       onProfileUpdated={setProfile}
       onSignOut={() => void handleSignOut()}
     />

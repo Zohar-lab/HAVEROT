@@ -1,6 +1,21 @@
-import { ArrowLeft, LogOut, ShieldCheck, Volume2, Wifi } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  HeartHandshake,
+  LogOut,
+  ShieldCheck,
+  Volume2,
+  Wifi,
+} from 'lucide-react';
+import type { HelpTopicId } from '../data/helpContent';
 import { AacPictogram } from './AacPictogram';
+import { AboutModal } from './AboutModal';
+import { HelpGuideModal } from './HelpGuideModal';
+import { InfoHelpButton } from './InfoHelpButton';
+import { LicenseBadges } from './LicenseBadges';
 import { PWAInstallButton } from './PWAInstallButton';
+import { TermsOfUseModal } from './TermsOfUseModal';
 
 interface AuthGateProps {
   mode: 'signin' | 'denied';
@@ -9,6 +24,7 @@ interface AuthGateProps {
   authError: string | null;
   onSignIn: () => void;
   onSignOut: () => void;
+  onRequestTeacherAccess?: () => void;
 }
 
 const PREVIEW_SYMBOLS = [
@@ -57,31 +73,60 @@ export function AuthGate({
   authError,
   onSignIn,
   onSignOut,
+  onRequestTeacherAccess,
 }: AuthGateProps) {
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+
+  const openHelp = (topic?: HelpTopicId) => {
+    setHelpTopic(topic ?? null);
+    setHelpOpen(true);
+  };
+
   return (
     <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
       {/* Clean modern top bar */}
       <header className="bg-white border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
+          <div className="flex items-center gap-2 min-w-0">
             <img
-              src="/logo.png"
+              src="./logo.png"
               alt="לוגו מאמן תקשורת סמלים"
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
             />
-            <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)]">
+            <span className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)]">
               מאמן תקשורת סמלים
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={mode === 'denied' ? onSignOut : onSignIn}
-            disabled={authBusy}
-            className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {mode === 'denied' ? 'החלף חשבון' : 'כניסה למערכת'}
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => openHelp('getting-started')}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+              <span className="hidden sm:inline">מדריך</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <HeartHandshake className="w-3.5 h-3.5 text-[#2B8255]" />
+              <span className="hidden sm:inline">אודות</span>
+            </button>
+            <button
+              type="button"
+              onClick={mode === 'denied' ? onSignOut : onSignIn}
+              disabled={authBusy}
+              className="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {mode === 'denied' ? 'החלף חשבון' : 'כניסה'}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -137,7 +182,7 @@ export function AuthGate({
               <div>
                 <div className="mb-4">
                   <img
-                    src="/logo.png"
+                    src="./logo.png"
                     alt="לוגו מאמן תקשורת סמלים"
                     className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-white border border-slate-200/90 shadow-[0_6px_20px_rgba(37,99,235,0.08)] p-1.5 object-contain"
                   />
@@ -152,7 +197,7 @@ export function AuthGate({
                   מרחב שיחה בעברית המאפשר לתלמידים שמתקשים בכתיבה להביע רגשות, צרכים ורעיונות בעזרת משפחות סמלים ברורות, הקראה קולית וחיבור מהיר לחדר משותף עם מורה או חבר ממחשב אחר.
                 </p>
 
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-6 sm:mb-8">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 mb-6 sm:mb-8">
                   <button
                     type="button"
                     onClick={onSignIn}
@@ -162,6 +207,17 @@ export function AuthGate({
                     <GoogleGMark />
                     {authBusy ? 'מתחבר לחשבון Google...' : 'כניסה עם חשבון Google ארגוני'}
                   </button>
+                  {onRequestTeacherAccess && (
+                    <button
+                      type="button"
+                      onClick={onRequestTeacherAccess}
+                      disabled={authBusy}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-white hover:bg-[#EFF8F3] border border-[#C5E4D3] text-[#18442D] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-[#2B8255]" />
+                      בקשת גישה למורים
+                    </button>
+                  )}
                   <PWAInstallButton />
                 </div>
 
@@ -175,7 +231,8 @@ export function AuthGate({
                   <div className="space-y-1">
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                       <Volume2 className="w-4 h-4 text-[#2B8255]" />
-                      הקראה קולית
+                      <span>הקראה קולית</span>
+                      <InfoHelpButton topicId="speech" onOpenHelp={openHelp} label="הסבר על הקראה קולית" />
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
                       הקראה ברורה בעברית לכל סמל, צירוף מילים והודעה.
@@ -184,7 +241,8 @@ export function AuthGate({
                   <div className="space-y-1">
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                       <Wifi className="w-4 h-4 text-[#2571AD]" />
-                      רשת מקומית
+                      <span>רשת מקומית</span>
+                      <InfoHelpButton topicId="lan-connect" onOpenHelp={openHelp} label="הסבר על חיבור רשת מקומית" />
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
                       צימוד פשוט בקוד חדר קצר או קישור שיתוף.
@@ -193,10 +251,11 @@ export function AuthGate({
                   <div className="space-y-1">
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-[#6847B0]" />
-                      פרטיות ארגונית
+                      <span>פרטיות ארגונית</span>
+                      <InfoHelpButton topicId="encryption" onOpenHelp={openHelp} label="הסבר על אבטחה ופרטיות" />
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      זיהוי בלעדי לכתובות edu-haifa.org על ה-Firebase שלך.
+                      זיהוי בלעדי לכתובות edu-haifa.org והצפנה מקצה לקצה.
                     </p>
                   </div>
                 </div>
@@ -259,6 +318,70 @@ export function AuthGate({
           </div>
         </div>
       </main>
+
+      <footer className="border-t border-slate-200/80 bg-white/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-500">
+          <LicenseBadges compact />
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {onRequestTeacherAccess && (
+              <>
+                <button
+                  type="button"
+                  onClick={onRequestTeacherAccess}
+                  className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
+                >
+                  בקשת גישה למורים
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => openHelp('getting-started')}
+              className="hover:text-blue-700 font-medium cursor-pointer"
+            >
+              מדריך שימוש
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="hover:text-blue-700 font-medium cursor-pointer"
+            >
+              אודות ופרטי מפתח
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setTermsOpen(true)}
+              className="hover:text-blue-700 font-medium cursor-pointer"
+            >
+              תנאי שימוש
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      <HelpGuideModal
+        open={helpOpen}
+        defaultAudience="teacher"
+        initialTopicId={helpTopic}
+        onClose={() => setHelpOpen(false)}
+        onOpenAbout={() => setAboutOpen(true)}
+      />
+
+      <AboutModal
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        onOpenGuide={() => openHelp('getting-started')}
+      />
+
+      <TermsOfUseModal
+        open={termsOpen}
+        mode="view"
+        isStaff
+        onClose={() => setTermsOpen(false)}
+      />
     </div>
   );
 }

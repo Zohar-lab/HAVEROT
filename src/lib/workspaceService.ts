@@ -25,6 +25,7 @@ import {
   isAllowedOrgEmail,
   LIMITS,
   normalizeEmail,
+  PHONE_REGEX,
   sanitizeStationCode,
   sanitizeText,
   SUPER_ADMIN_EMAIL,
@@ -38,6 +39,7 @@ import type {
   SignalKind,
   StationCodeDoc,
   SymbolToken,
+  TeacherRequestDoc,
   UserProfile,
   UserRole,
 } from '../types';
@@ -177,9 +179,30 @@ export async function syncUserProfile(user: User): Promise<UserProfile> {
       domain,
       stationLabel,
       role,
+      termsAcceptedVersion:
+        typeof existingData?.termsAcceptedVersion === 'string'
+          ? existingData.termsAcceptedVersion
+          : undefined,
+      termsAcceptedAt: existingData?.termsAcceptedAt ?? null,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
+  }
+}
+
+export async function acceptUserTerms(uid: string, version: string): Promise<void> {
+  const safeVersion = sanitizeText(version, 32).replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!safeVersion) {
+    throw new Error('גרסת תנאי שימוש לא תקינה.');
+  }
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      termsAcceptedVersion: safeVersion,
+      termsAcceptedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
 }
 
@@ -662,6 +685,156 @@ export async function removeTeacher(emailHash: string): Promise<void> {
   const path = `teachers/${emailHash}`;
   try {
     await deleteDoc(doc(db, 'teachers', emailHash));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function getMyTeacherRequest(rawEmail: string): Promise<TeacherRequestDoc | null> {
+  const email = normalizeEmail(rawEmail);
+  if (!isAllowedOrgEmail(email)) return null;
+  const emailHash = await sha256Email(email);
+  try {
+    const snap = await getDoc(doc(db, 'teacherRequests', emailHash));
+    if (!snap.exists()) return null;
+    return snap.data() as TeacherRequestDoc;
+  } catch {
+    return null;
+  }
+}
+
+export interface SubmitTeacherRequestInput {
+  fullName: string;
+  phone: string;
+  schoolName: string;
+  roleTitle: string;
+  notes: string;
+}
+
+export async function submitTeacherRequest(
+  me: UserProfile,
+  rawEmail: string,
+  input: SubmitTeacherRequestInput,
+): Promise<TeacherRequestDoc> {
+  const email = normalizeEmail(rawEmail);
+  if (!isAllowedOrgEmail(email)) {
+    throw new Error('כתובת האימייל חייבת להיות ארגונית (@edu-haifa.org או @edu-haifa.org.il).');
+  }
+
+  const fullName = sanitizeText(input.fullName, LIMITS.DISPLAY_NAME_MAX);
+  const phone = sanitizeText(input.phone, LIMITS.PHONE_MAX);
+  const schoolName = sanitizeText(input.schoolName, LIMITS.SCHOOL_NAME_MAX);
+  const roleTitle = sanitizeText(input.roleTitle, LIMITS.ROLE_TITLE_MAX);
+  const notes = sanitizeText(input.notes, LIMITS.REQUEST_NOTES_MAX);
+
+  if (fullName.length < 2) {
+    throw new Error('נא להזין שם מלא תקין (לפחות 2 תווים).');
+  }
+  if (!PHONE_REGEX.test(phone)) {
+    throw new Error('נא להזין מספר טלפון תקין ליצירת קשר (לפחות 7 ספרות).');
+  }
+  if (schoolName.length < 2) {
+    throw new Error('נא להזין את שם בית הספר או המסגרת החינוכית.');
+  }
+  if (roleTitle.length < 2) {
+    throw new Error('נא לבחור או להזין תפקיד.');
+  }
+
+  const emailHash = await sha256Email(email);
+  const ref = doc(db, 'teacherRequests', emailHash);
+  const path = `teacherRequests/${emailHash}`;
+
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      const existingData = existing.data() as TeacherRequestDoc;
+      if (existingData.status === 'approved') {
+        return existingData;
+      }
+      await updateDoc(ref, {
+        fullName,
+        phone,
+        schoolName,
+        roleTitle,
+        notes,
+        status: 'pending',
+        reviewedBy: '',
+        reviewedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        emailHash,
+        uid: me.uid,
+        email,
+        fullName,
+        phone,
+        schoolName,
+        roleTitle,
+        notes,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        reviewedBy: '',
+        reviewedAt: serverTimestamp(),
+      });
+    }
+
+    const updated = await getDoc(ref);
+    return updated.data() as TeacherRequestDoc;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function approveTeacherRequest(
+  me: UserProfile,
+  req: TeacherRequestDoc,
+): Promise<void> {
+  const path = `teacherRequests/${req.emailHash}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'teachers', req.emailHash), {
+      emailHash: req.emailHash,
+      email: normalizeEmail(req.email),
+      displayName: sanitizeText(req.fullName, LIMITS.DISPLAY_NAME_MAX) || req.email.split('@')[0],
+      role: 'teacher',
+      addedBy: me.uid,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'teacherRequests', req.emailHash), {
+      status: 'approved',
+      reviewedBy: me.uid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function rejectTeacherRequest(
+  me: UserProfile,
+  emailHash: string,
+): Promise<void> {
+  const path = `teacherRequests/${emailHash}`;
+  try {
+    await updateDoc(doc(db, 'teacherRequests', emailHash), {
+      status: 'rejected',
+      reviewedBy: me.uid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteTeacherRequest(emailHash: string): Promise<void> {
+  const path = `teacherRequests/${emailHash}`;
+  try {
+    await deleteDoc(doc(db, 'teacherRequests', emailHash));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

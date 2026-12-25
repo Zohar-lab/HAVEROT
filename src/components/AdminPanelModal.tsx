@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import {
   AlertTriangle,
+  Briefcase,
+  Building2,
   Check,
   CheckCircle2,
   Loader2,
+  Phone,
   Plus,
   Search,
   Shield,
@@ -20,9 +23,12 @@ import { LIMITS } from '../lib/validation';
 import {
   addTeacher,
   approveRoom,
+  approveTeacherRequest,
   closeAndWipeRoom,
   deleteModerationAlert,
+  deleteTeacherRequest,
   markAlertHandled,
+  rejectTeacherRequest,
   removeTeacher,
   saveModerationConfig,
 } from '../lib/workspaceService';
@@ -30,6 +36,7 @@ import type {
   ModerationAlertDoc,
   RoomDoc,
   TeacherDoc,
+  TeacherRequestDoc,
   UserProfile,
 } from '../types';
 
@@ -93,6 +100,8 @@ export function AdminPanelModal({
   // Teachers state (Super Admin only)
   const [teachers, setTeachers] = useState<TeacherDoc[]>([]);
   const [teachersLoading, setTeachersLoading] = useState(false);
+  const [teacherRequests, setTeacherRequests] = useState<TeacherRequestDoc[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
   const [addingTeacher, setAddingTeacher] = useState(false);
@@ -126,6 +135,36 @@ export function AdminPanelModal({
     );
     return unsubscribe;
   }, [open, isSuperAdmin]);
+
+  useEffect(() => {
+    if (!open || !isSuperAdmin) return;
+    setRequestsLoading(true);
+    const q = query(collection(db, 'teacherRequests'), limit(100));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as TeacherRequestDoc);
+        list.sort((a, b) => {
+          const order = { pending: 0, rejected: 1, approved: 2 };
+          if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
+          const ta = a.createdAt?.toMillis?.() ?? 0;
+          const tb = b.createdAt?.toMillis?.() ?? 0;
+          return tb - ta;
+        });
+        setTeacherRequests(list);
+        setRequestsLoading(false);
+      },
+      () => {
+        setRequestsLoading(false);
+      },
+    );
+    return unsubscribe;
+  }, [open, isSuperAdmin]);
+
+  const pendingTeacherRequestsCount = useMemo(
+    () => teacherRequests.filter((r) => r.status === 'pending').length,
+    [teacherRequests],
+  );
 
   const pendingRooms = useMemo(
     () => allRooms.filter((r) => r.status === 'pending_approval'),
@@ -280,6 +319,45 @@ export function AdminPanelModal({
     }
   };
 
+  const handleApproveTeacherRequest = async (req: TeacherRequestDoc) => {
+    setBusyId(`req-${req.emailHash}`);
+    setPanelError(null);
+    try {
+      await approveTeacherRequest(me, req);
+      onNotify(`${req.fullName} אושר/ה ונוסף/ה לרשימת המורים המורשים`);
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : 'לא ניתן היה לאשר את בקשת המורה.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRejectTeacherRequest = async (emailHash: string) => {
+    setBusyId(`req-${emailHash}`);
+    setPanelError(null);
+    try {
+      await rejectTeacherRequest(me, emailHash);
+      onNotify('בקשת הגישה סומנה כנדחתה');
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : 'שגיאה בדחיית הבקשה.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteTeacherRequest = async (emailHash: string) => {
+    setBusyId(`req-${emailHash}`);
+    setPanelError(null);
+    try {
+      await deleteTeacherRequest(emailHash);
+      onNotify('הבקשה נמחקה');
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : 'שגיאה במחיקת הבקשה.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
@@ -383,6 +461,11 @@ export function AdminPanelModal({
               >
                 <Users className="w-3.5 h-3.5" />
                 רשימת מורים
+                {pendingTeacherRequestsCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[11px] font-bold bg-blue-100 text-blue-800 rounded-md tabular-nums">
+                    {pendingTeacherRequestsCount}
+                  </span>
+                )}
               </button>
             )}
           </div>
@@ -827,6 +910,134 @@ export function AdminPanelModal({
 
           {tab === 'teachers' && isSuperAdmin && (
             <div className="space-y-5">
+              {/* Pending / Submitted Educator Access Requests */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    בקשות גישה למורים ({pendingTeacherRequestsCount} ממתינות)
+                  </h3>
+                </div>
+                {requestsLoading ? (
+                  <div className="h-16 bg-slate-100 rounded-xl" />
+                ) : teacherRequests.length === 0 ? (
+                  <div className="bg-white border border-slate-200/80 rounded-xl p-5 text-center text-xs text-slate-500">
+                    אין כרגע בקשות גישה ממורים.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {teacherRequests.map((req) => {
+                      const isBusy = busyId === `req-${req.emailHash}`;
+                      const isPending = req.status === 'pending';
+                      return (
+                        <div
+                          key={req.emailHash}
+                          className={`bg-white rounded-xl p-4 border space-y-2.5 ${
+                            isPending ? 'border-blue-200' : 'border-slate-200/80 opacity-85'
+                          }`}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 flex-wrap min-w-0">
+                              <span className="text-sm font-bold text-slate-900">
+                                {req.fullName}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 text-[11px] font-semibold rounded-md ${
+                                  req.status === 'pending'
+                                    ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                                    : req.status === 'approved'
+                                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                      : 'bg-rose-50 text-rose-800 border border-rose-200'
+                                }`}
+                              >
+                                {req.status === 'pending'
+                                  ? 'ממתינה לאישור'
+                                  : req.status === 'approved'
+                                    ? 'אושרה'
+                                    : 'נדחתה'}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                              {formatDateTime(req.createdAt)}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-600">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="truncate font-medium text-slate-800">
+                                {req.schoolName}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Briefcase className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="truncate">{req.roleTitle}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <a
+                                href={`tel:${req.phone}`}
+                                dir="ltr"
+                                className="font-mono text-blue-700 hover:underline"
+                              >
+                                {req.phone}
+                              </a>
+                            </div>
+                            <div className="font-mono text-slate-500 truncate" dir="ltr">
+                              {req.email}
+                            </div>
+                          </div>
+
+                          {req.notes && (
+                            <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200/70 rounded-lg px-3 py-2 leading-relaxed">
+                              {req.notes}
+                            </p>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              {isPending && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleApproveTeacherRequest(req)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5" />
+                                  )}
+                                  אשר והוסף למורים
+                                </button>
+                              )}
+                              {isPending && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleRejectTeacherRequest(req.emailHash)}
+                                  className="px-3 py-1.5 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-rose-700 text-xs font-semibold rounded-lg cursor-pointer"
+                                >
+                                  דחה
+                                </button>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleDeleteTeacherRequest(req.emailHash)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              מחק
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
               <form
                 onSubmit={handleAddTeacher}
                 className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"

@@ -30,6 +30,16 @@
           "type": "string",
           "maxLength": 60
         },
+        "termsAcceptedVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "termsAcceptedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -536,6 +546,91 @@
         "handledBy",
         "handledAt"
       ]
+    },
+    "TeacherRequest": {
+      "title": "TeacherRequest",
+      "description": "Access request submitted by an organizational educator for Super Admin approval.",
+      "type": "object",
+      "properties": {
+        "emailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@edu-haifa\\.org(\\.il)?$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s()]{7,24}$"
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "roleTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "emailHash",
+        "uid",
+        "email",
+        "fullName",
+        "phone",
+        "schoolName",
+        "roleTitle",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "reviewedBy",
+        "reviewedAt"
+      ]
     }
   },
   "firestore": {
@@ -558,6 +653,10 @@
     "/teachers/{emailHash}": {
       "schema": { "$ref": "#/entities/Teacher" },
       "description": "Authorized teachers list managed by the Super Admin."
+    },
+    "/teacherRequests/{emailHash}": {
+      "schema": { "$ref": "#/entities/TeacherRequest" },
+      "description": "Educator access requests containing contact details, readable only by requester and Super Admin."
     },
     "/moderationConfig/{docId}": {
       "schema": { "$ref": "#/entities/ModerationConfig" },

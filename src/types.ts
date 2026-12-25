@@ -10,6 +10,8 @@ export interface UserProfile {
   domain: AllowedDomain;
   stationLabel: string;
   role: UserRole;
+  termsAcceptedVersion?: string;
+  termsAcceptedAt?: Timestamp | null;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
@@ -41,6 +43,24 @@ export interface TeacherDoc {
   role: 'teacher';
   addedBy: string;
   createdAt?: Timestamp | null;
+}
+
+export type TeacherRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface TeacherRequestDoc {
+  emailHash: string;
+  uid: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  schoolName: string;
+  roleTitle: string;
+  notes: string;
+  status: TeacherRequestStatus;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+  reviewedBy: string;
+  reviewedAt?: Timestamp | null;
 }
 
 export interface ModerationConfigDoc {

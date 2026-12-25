@@ -31,7 +31,14 @@ export const LIMITS = {
   CIPHERTEXT_MAX: 8000,
   IV_MAX: 32,
   PUBLIC_KEY_MAX: 600,
+  PHONE_MIN: 7,
+  PHONE_MAX: 24,
+  SCHOOL_NAME_MAX: 100,
+  ROLE_TITLE_MAX: 80,
+  REQUEST_NOTES_MAX: 300,
 } as const;
+
+export const PHONE_REGEX = /^[0-9+\-\s()]{7,24}$/;
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();

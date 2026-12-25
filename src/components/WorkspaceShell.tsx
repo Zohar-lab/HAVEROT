@@ -18,10 +18,12 @@ import {
 } from 'firebase/firestore';
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
   Delete,
+  HeartHandshake,
   Info,
   Link2,
   Lock,
@@ -40,12 +42,14 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
+import type { HelpTopicId } from '../data/helpContent';
 import {
   resolveChipStyle,
   resolveIconId,
   textToTokens,
   WORD_TO_EMOJI,
 } from '../data/symbols';
+import { getDisplaySentence, getDisplayWord } from '../data/symbolNiqqud';
 import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import { useLanPeer } from '../hooks/useLanPeer';
 import { useRoomEncryption } from '../hooks/useRoomEncryption';
@@ -80,15 +84,23 @@ import type {
   UserProfile,
 } from '../types';
 import { AacPictogram } from './AacPictogram';
+import { AboutModal } from './AboutModal';
 import { AdminPanelModal } from './AdminPanelModal';
+import { HelpGuideModal } from './HelpGuideModal';
+import { InfoHelpButton } from './InfoHelpButton';
+import { LicenseBadges } from './LicenseBadges';
 import { NewConversationModal } from './NewConversationModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RoomInfoDrawer } from './RoomInfoDrawer';
 import { SymbolBoard } from './SymbolBoard';
+import { TeacherAccessRequestModal } from './TeacherAccessRequestModal';
+import { TermsOfUseModal } from './TermsOfUseModal';
 
 interface WorkspaceShellProps {
   me: UserProfile;
   userEmail: string;
+  initialOpenTeacherRequest?: boolean;
+  onTeacherRequestOpened?: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
   onSignOut: () => void;
 }
@@ -110,10 +122,13 @@ function formatTime(ts?: { toDate: () => Date } | null): string {
 export function WorkspaceShell({
   me,
   userEmail,
+  initialOpenTeacherRequest = false,
+  onTeacherRequestOpened,
   onProfileUpdated,
   onSignOut,
 }: WorkspaceShellProps) {
   const isStaff = isStaffRole(me.role);
+  const isStudent = !isStaff;
   const [rooms, setRooms] = useState<RoomDoc[]>([]);
   const [staffRooms, setStaffRooms] = useState<RoomDoc[]>([]);
   const [alerts, setAlerts] = useState<ModerationAlertDoc[]>([]);
@@ -147,6 +162,24 @@ export function WorkspaceShell({
   >('approvals');
   const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [teacherReqOpen, setTeacherReqOpen] = useState(false);
+  const [pendingTeacherRequestsCount, setPendingTeacherRequestsCount] = useState(0);
+
+  const openHelp = useCallback((topicId?: HelpTopicId) => {
+    setHelpTopic(topicId ?? null);
+    setHelpOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (initialOpenTeacherRequest && !isStaff) {
+      setTeacherReqOpen(true);
+      onTeacherRequestOpened?.();
+    }
+  }, [initialOpenTeacherRequest, isStaff, onTeacherRequestOpened]);
 
   const [editingStation, setEditingStation] = useState(false);
   const [stationDraft, setStationDraft] = useState(me.stationLabel);
@@ -216,7 +249,7 @@ export function WorkspaceShell({
     [isStaff, alerts],
   );
 
-  const staffBadgeCount = pendingRoomsCount + newAlertsCount;
+  const staffBadgeCount = pendingRoomsCount + newAlertsCount + pendingTeacherRequestsCount;
 
   const isRoomClosed =
     activeRoom?.status === 'closed' || activeRoom?.status === 'archived';
@@ -383,6 +416,28 @@ export function WorkspaceShell({
   }, [isStaff, showToast]);
 
   useEffect(() => {
+    if (me.role !== 'super_admin') {
+      setPendingTeacherRequestsCount(0);
+      return;
+    }
+    const q = query(
+      collection(db, 'teacherRequests'),
+      where('status', '==', 'pending'),
+      limit(50),
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        setPendingTeacherRequestsCount(snapshot.size);
+      },
+      () => {
+        // Non-fatal badge sync
+      },
+    );
+    return unsubscribe;
+  }, [me.role]);
+
+  useEffect(() => {
     setMembers([]);
     if (!activeRoomId) return;
     const membersQuery = query(
@@ -509,6 +564,56 @@ export function WorkspaceShell({
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  // Warn teacher before closing interface while active conversations are open,
+  // and attempt best-effort close & wipe on pagehide.
+  const openRoomsForTeacherRef = useRef<RoomDoc[]>([]);
+  useEffect(() => {
+    if (!isStaff) {
+      openRoomsForTeacherRef.current = [];
+      return;
+    }
+    openRoomsForTeacherRef.current = allManagedRooms.filter(
+      (r) =>
+        (r.status === 'active' || r.status === 'waiting') &&
+        r.participantIds.includes(me.uid),
+    );
+  }, [isStaff, allManagedRooms, me.uid]);
+
+  useEffect(() => {
+    if (!isStaff) return;
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (openRoomsForTeacherRef.current.length > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    const handlePageHide = () => {
+      for (const room of openRoomsForTeacherRef.current) {
+        void closeAndWipeRoom(room, me.uid);
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [isStaff, me.uid]);
+
+  const handleSignOutClick = useCallback(() => {
+    if (isStaff && openRoomsForTeacherRef.current.length > 0) {
+      const roomsToClose = [...openRoomsForTeacherRef.current];
+      void Promise.allSettled(roomsToClose.map((r) => closeAndWipeRoom(r, me.uid))).finally(() => {
+        onSignOut();
+      });
+      return;
+    }
+    onSignOut();
+  }, [isStaff, me.uid, onSignOut]);
 
   const filteredRooms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -766,30 +871,38 @@ export function WorkspaceShell({
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Start Zone: Menu + Brand */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setRoomsDrawerOpen(true)}
-              aria-label="רשימת חדרים ושיחות"
-              className="w-9 h-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setRoomsDrawerOpen(true)}
+                aria-label="רשימת חדרים ושיחות"
+                className="w-9 h-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <InfoHelpButton
+                topicId="rooms-drawer"
+                onOpenHelp={openHelp}
+                label="הסבר על רשימת החדרים"
+                className="hidden sm:inline-flex"
+              />
+            </div>
 
             <div className="flex items-center gap-2 min-w-0">
               <img
-                src="/logo.png"
+                src="./logo.png"
                 alt="מאמן תקשורת סמלים"
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
               />
-              <span className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)]">
-                מאמן תקשורת סמלים
+              <span className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)] leading-normal">
+                {isStudent ? 'מְאַמֵּן תִּקְשׁוֹרֶת סְמָלִים' : 'מאמן תקשורת סמלים'}
               </span>
             </div>
           </div>
 
           {/* Center subtle connection context (desktop) */}
-          <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap">
+          <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap">
             {isStaff && (
               <>
                 <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px]">
@@ -809,86 +922,164 @@ export function WorkspaceShell({
                 }`}
               />
               {p2pStatus === 'connected'
-                ? `רשת מקומית פעילה${latencyMs ? ` (${latencyMs}ms)` : ''}`
+                ? isStudent
+                  ? 'חִבּוּר יָשִׁיר פָּעִיל'
+                  : `רשת מקומית פעילה${latencyMs ? ` (${latencyMs}ms)` : ''}`
                 : isRoomPending
-                  ? 'ממתין לאישור מורה'
+                  ? isStudent
+                    ? 'מַמְתִּין לְאִשּׁוּר מוֹרָה'
+                    : 'ממתין לאישור מורה'
                   : activeRoom?.status === 'waiting'
-                    ? 'ממתין לחבר'
+                    ? isStudent
+                      ? 'מַמְתִּין לְחָבֵר'
+                      : 'ממתין לחבר'
                     : isRoomClosed
-                      ? 'שיחה סגורה'
+                      ? isStudent
+                        ? 'שִׂיחָה סְגוּרָה'
+                        : 'שיחה סגורה'
                       : activeRoom
-                        ? 'סנכרון חי פעיל'
-                        : 'מוכן לחיבור'}
+                        ? isStudent
+                          ? 'חִבּוּר פָּעִיל'
+                          : 'סנכרון חי פעיל'
+                        : isStudent
+                          ? 'מוּכָן לְחִבּוּר'
+                          : 'מוכן לחיבור'}
             </span>
           </div>
 
           {/* End Zone: Clean Balanced Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {isStaff && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAdminInitialTab(newAlertsCount > 0 ? 'alerts' : 'approvals');
-                  setAdminOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">ניהול ובקרה</span>
-                {staffBadgeCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums">
-                    {staffBadgeCount}
-                  </span>
-                )}
-              </button>
+              <div className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminInitialTab(
+                      newAlertsCount > 0
+                        ? 'alerts'
+                        : pendingTeacherRequestsCount > 0 && me.role === 'super_admin'
+                          ? 'teachers'
+                          : 'approvals',
+                    );
+                    setAdminOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">ניהול ובקרה</span>
+                  {staffBadgeCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums">
+                      {staffBadgeCount}
+                    </span>
+                  )}
+                </button>
+                <InfoHelpButton
+                  topicId="admin-moderation"
+                  onOpenHelp={openHelp}
+                  label="הסבר על ניהול ובקרה"
+                  className="hidden lg:inline-flex"
+                />
+              </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => openHelp('getting-started')}
+              aria-label="מדריך שימוש"
+              title={isStudent ? 'מַדְרִיךְ וְעֶזְרָה' : 'מדריך שימוש'}
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-semibold text-xs border border-slate-200 hover:border-blue-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+              <span className="hidden md:inline">{isStudent ? 'מַדְרִיךְ' : 'מדריך'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              aria-label="אודות ופרטי מפתח"
+              title={isStudent ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <HeartHandshake className="w-3.5 h-3.5 text-[#2B8255]" />
+              <span className="hidden md:inline">{isStudent ? 'אוֹדוֹת' : 'אודות'}</span>
+            </button>
 
             <PWAInstallButton compact />
 
-            <button
-              type="button"
-              aria-pressed={speechEnabled}
-              onClick={() => {
-                toggleSpeech();
-                showToast(!speechEnabled ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כובתה');
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                speechEnabled
-                  ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#e3f3ea]'
-                  : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
-              }`}
-            >
-              {speechEnabled ? (
-                <Volume2 className="w-3.5 h-3.5" />
-              ) : (
-                <VolumeX className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">
-                {speechEnabled ? 'הקראה פעילה' : 'הקראה כבויה'}
-              </span>
-            </button>
+            <div className="inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                aria-pressed={speechEnabled}
+                onClick={() => {
+                  toggleSpeech();
+                  showToast(!speechEnabled ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כובתה');
+                }}
+                className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                  speechEnabled
+                    ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#e3f3ea]'
+                    : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                }`}
+              >
+                {speechEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden md:inline">
+                  {speechEnabled
+                    ? isStudent
+                      ? 'קוֹל פָּעִיל'
+                      : 'הקראה פעילה'
+                    : isStudent
+                      ? 'קוֹל כָּבוּי'
+                      : 'הקראה כבויה'}
+                </span>
+              </button>
+              <InfoHelpButton
+                topicId="speech"
+                onOpenHelp={openHelp}
+                label="הסבר על הקראה קולית"
+                className="hidden lg:inline-flex"
+              />
+            </div>
+
+            <div className="hidden md:inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                {isStudent ? 'קִשּׁוּר' : 'העתק קישור'}
+              </button>
+              <InfoHelpButton
+                topicId="invite-link"
+                onOpenHelp={openHelp}
+                label="הסבר על העתקת קישור"
+                className="hidden xl:inline-flex"
+              />
+            </div>
+
+            <div className="inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => handleOpenModal('code')}
+                className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {isStudent ? 'חִבּוּר' : 'חיבור לחדר'}
+              </button>
+              <InfoHelpButton
+                topicId="connect-room"
+                onOpenHelp={openHelp}
+                label="הסבר על חיבור לחדר"
+                className="hidden lg:inline-flex"
+              />
+            </div>
 
             <button
               type="button"
-              onClick={() => void handleCopyInviteLink()}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Link2 className="w-3.5 h-3.5" />
-              העתק קישור
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenModal('code')}
-              className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
-            >
-              חיבור לחדר
-            </button>
-
-            <button
-              type="button"
-              onClick={onSignOut}
-              title="התנתק"
+              onClick={handleSignOutClick}
+              title={isStudent ? 'יְצִיאָה' : 'התנתק (סוגר שיחות פעילות)'}
               aria-label="התנתק מהמערכת"
               className="w-8 h-8 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
             >
@@ -916,13 +1107,25 @@ export function WorkspaceShell({
                 )}
               </div>
               <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate leading-tight">
-                  {activeRoom ? peerMember?.displayName || activeRoom.title : 'חדר שיחה'}
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate leading-normal">
+                  {activeRoom
+                    ? peerMember?.displayName || activeRoom.title
+                    : isStudent
+                      ? 'חֶדֶר שִׂיחָה'
+                      : 'חדר שיחה'}
                 </h1>
                 <div className="text-xs text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
                   {activeRoom ? (
                     <>
-                      <span>{participantsCount > 1 ? `${participantsCount} משתתפים` : 'משתתף 1'}</span>
+                      <span>
+                        {participantsCount > 1
+                          ? isStudent
+                            ? `${participantsCount} מִשְׁתַּתְּפִים`
+                            : `${participantsCount} משתתפים`
+                          : isStudent
+                            ? 'מִשְׁתַּתֵּף 1'
+                            : 'משתתף 1'}
+                      </span>
                       {activeRoom.status === 'active' && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -932,8 +1135,19 @@ export function WorkspaceShell({
                             }`}
                           >
                             <Lock className="w-3 h-3" />
-                            {e2eeReady ? 'מוצפן' : 'מחליף מפתחות'}
+                            {e2eeReady
+                              ? isStudent
+                                ? 'מוּגָן'
+                                : 'מוצפן'
+                              : isStudent
+                                ? 'מַכִין הֲגָנָה'
+                                : 'מחליף מפתחות'}
                           </span>
+                          <InfoHelpButton
+                            topicId="encryption"
+                            onOpenHelp={openHelp}
+                            label="הסבר על הצפנה ואבטחה"
+                          />
                         </>
                       )}
                       {activeRoom.stationCode && (
@@ -947,39 +1161,52 @@ export function WorkspaceShell({
                       {peerTyping && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-blue-600 font-medium">מקליד...</span>
+                          <span className="text-blue-600 font-medium">
+                            {isStudent ? 'כּוֹתֵב...' : 'מקליד...'}
+                          </span>
                         </>
                       )}
                     </>
                   ) : (
-                    <span>פתחו חדר או התחברו בקוד</span>
+                    <span>
+                      {isStudent
+                        ? 'פִּתְחוּ חֶדֶר אוֹ הִתְחַבְּרוּ בְּקוֹד'
+                        : 'פתחו חדר או התחברו בקוד'}
+                    </span>
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {activeRoom && activeRoom.status === 'active' && peerUid && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    p2pStatus === 'connected' ? void disconnectLan(true) : void connectLan()
-                  }
-                  disabled={p2pStatus === 'connecting'}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
-                    p2pStatus === 'connected'
-                      ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D]'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {p2pStatus === 'connected'
-                    ? 'נתק LAN'
-                    : p2pStatus === 'connecting'
-                      ? 'מתחבר...'
-                      : 'חבר LAN'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      p2pStatus === 'connected' ? void disconnectLan(true) : void connectLan()
+                    }
+                    disabled={p2pStatus === 'connecting'}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
+                      p2pStatus === 'connected'
+                        ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D]'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {p2pStatus === 'connected'
+                      ? 'נתק LAN'
+                      : p2pStatus === 'connecting'
+                        ? 'מתחבר...'
+                        : 'חבר LAN'}
+                  </button>
+                  <InfoHelpButton
+                    topicId="lan-connect"
+                    onOpenHelp={openHelp}
+                    label="הסבר על חיבור LAN ישיר"
+                  />
+                </>
               )}
-              {activeRoom && (
+              {activeRoom ? (
                 <button
                   type="button"
                   onClick={() => setInfoDrawerOpen(true)}
@@ -988,6 +1215,13 @@ export function WorkspaceShell({
                 >
                   <Info className="w-4 h-4" />
                 </button>
+              ) : (
+                <InfoHelpButton
+                  topicId="connect-room"
+                  onOpenHelp={openHelp}
+                  label="איך מתחברים לחדר?"
+                  size="sm"
+                />
               )}
             </div>
           </div>
@@ -1003,9 +1237,13 @@ export function WorkspaceShell({
                   <MessageSquare className="w-6 h-6" strokeWidth={1.8} />
                 </div>
                 <div className="space-y-1 max-w-xs">
-                  <div className="text-base font-bold text-slate-900">מוכנים לשוחח בסמלים</div>
+                  <div className="text-base font-bold text-slate-900">
+                    {isStudent ? 'מוּכָנִים לְדַבֵּר בִּסְמָלִים!' : 'מוכנים לשוחח בסמלים'}
+                  </div>
                   <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                    פתחו חדר חדש, הזינו קוד מהמחשב השני או חפשו תלמיד לפי כתובת Gmail ארגונית.
+                    {isStudent
+                      ? 'פִּתְחוּ חֶדֶר חָדָשׁ אוֹ הַכְנִיסוּ קוֹד מֵהַמּוֹרָה כְּדֵי לְהַתְחִיל לְדַבֵּר.'
+                      : 'פתחו חדר חדש, הזינו קוד מהמחשב השני או חפשו תלמיד לפי כתובת Gmail ארגונית.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
@@ -1014,14 +1252,14 @@ export function WorkspaceShell({
                     onClick={() => handleOpenModal('code')}
                     className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
                   >
-                    חיבור עם קוד חדר
+                    {isStudent ? 'חִבּוּר עִם קוֹד חֶדֶר' : 'חיבור עם קוד חדר'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleOpenModal('email')}
                     className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
                   >
-                    חיפוש לפי Gmail
+                    {isStudent ? 'חִפּוּשׂ לְפִי מֵייל' : 'חיפוש לפי Gmail'}
                   </button>
                 </div>
               </div>
@@ -1032,10 +1270,12 @@ export function WorkspaceShell({
                 </div>
                 <div className="space-y-1 max-w-xs">
                   <div className="text-base font-bold text-slate-900">
-                    ממתין לאישור מורה
+                    {isStudent ? 'מַמְתִּין לְאִשּׁוּר מוֹרָה' : 'ממתין לאישור מורה'}
                   </div>
                   <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    כל שיחה נפתחת רק לאחר אישור מורה. שליחת הודעות והצטרפות ייפתחו מיד לאחר האישור.
+                    {isStudent
+                      ? 'הַמּוֹרָה תְּאַשֵּׁר אֶת הַשִּׂיחָה מִיָּד, וְאָז נוּכַל לְדַבֵּר בְּיַחַד.'
+                      : 'כל שיחה נפתחת רק לאחר אישור מורה. שליחת הודעות והצטרפות ייפתחו מיד לאחר האישור.'}
                   </p>
                 </div>
                 {activeRoom.stationCode && (
@@ -1073,10 +1313,12 @@ export function WorkspaceShell({
                 </div>
                 <div className="space-y-1 max-w-xs">
                   <div className="text-base font-bold text-slate-900">
-                    השיחה נסגרה והתוכן נמחק
+                    {isStudent ? 'הַשִּׂיחָה נִסְגְּרָה וְהַתֹּכֶן נִמְחַק' : 'השיחה נסגרה והתוכן נמחק'}
                   </div>
                   <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                    לשמירה על הפרטיות, כל הודעות השיחה נמחקו לצמיתות ואינן נשמרות במערכת.
+                    {isStudent
+                      ? 'כְּדֵי לִשְׁמֹר עַל הַפְּרָטִיּוּת, כָּל הַהוֹדָעוֹת נִמְחֲקוּ.'
+                      : 'לשמירה על הפרטיות, כל הודעות השיחה נמחקו לצמיתות ואינן נשמרות במערכת.'}
                   </p>
                 </div>
                 <button
@@ -1084,7 +1326,7 @@ export function WorkspaceShell({
                   onClick={() => handleOpenModal('code')}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
                 >
-                  פתח בקשת שיחה חדשה
+                  {isStudent ? 'פְּתַח שִׂיחָה חֲדָשָׁה' : 'פתח בקשת שיחה חדשה'}
                 </button>
               </div>
             ) : messagesLoading ? (
@@ -1121,8 +1363,10 @@ export function WorkspaceShell({
               </div>
             ) : messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-2 text-slate-500">
-                <p className="text-sm font-medium text-slate-700">
-                  לחצו על סמלים מהלוח כדי לבנות משפט ולשלוח הודעה ראשונה.
+                <p className="text-sm font-medium text-slate-700 leading-relaxed">
+                  {isStudent
+                    ? 'לַחֲצוּ עַל סְמָלִים מֵהַלּוּחַ כְּדֵי לִבְנוֹת מִשְׁפָּט וְלִשְׁלֹחַ!'
+                    : 'לחצו על סמלים מהלוח כדי לבנות משפט ולשלוח הודעה ראשונה.'}
                 </p>
               </div>
             ) : (
@@ -1177,7 +1421,7 @@ export function WorkspaceShell({
                                       className="w-4 h-4"
                                     />
                                   </span>
-                                  <span>{tok.word}</span>
+                                    <span>{getDisplayWord(tok.word, isStudent)}</span>
                                 </span>
                               );
                             })}
@@ -1185,7 +1429,9 @@ export function WorkspaceShell({
 
                           {/* Clean sentence line + subtle actions */}
                           <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
-                            <span className="text-sm font-medium text-slate-800">{msg.text}</span>
+                            <span className="text-sm font-medium text-slate-800 leading-relaxed">
+                              {getDisplaySentence(msg.text, isStudent)}
+                            </span>
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
@@ -1193,7 +1439,7 @@ export function WorkspaceShell({
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer transition-colors"
                               >
                                 <Volume2 className="w-3 h-3" />
-                                הקרא
+                                {isStudent ? 'הַקְרֵא' : 'הקרא'}
                               </button>
                               {isSelf && activeRoom.status === 'active' && (
                                 <button
@@ -1223,21 +1469,32 @@ export function WorkspaceShell({
             className="p-4 border-t border-slate-100 bg-white space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">המשפט שלי</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-slate-700 leading-normal">
+                  {isStudent ? 'הַמִּשְׁפָּט שֶׁלִּי' : 'המשפט שלי'}
+                </span>
+                <InfoHelpButton
+                  topicId="sentence-builder"
+                  onOpenHelp={openHelp}
+                  label="הסבר על בניית משפט"
+                />
+              </div>
               <button
                 type="button"
                 onClick={handleSpeakComposer}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer transition-colors"
               >
                 <Volume2 className="w-3.5 h-3.5" />
-                הקרא משפט
+                {isStudent ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}
               </button>
             </div>
 
             <div className="min-h-[60px] p-2 rounded-xl bg-slate-50 border border-dashed border-slate-300 flex flex-wrap items-center gap-1.5">
               {composerTokens.length === 0 ? (
-                <span className="text-xs text-slate-400 px-1.5">
-                  בחרו סמלים מהלוח כדי להרכיב משפט...
+                <span className="text-xs text-slate-400 px-1.5 leading-relaxed">
+                  {isStudent
+                    ? 'בָּחֲרוּ סְמָלִים מֵהַלּוּחַ כְּדֵי לְהַרְכִּיב מִשְׁפָּט...'
+                    : 'בחרו סמלים מהלוח כדי להרכיב משפט...'}
                 </span>
               ) : (
                 composerTokens.map((tok, idx) => {
@@ -1246,16 +1503,16 @@ export function WorkspaceShell({
                     <button
                       key={`comp-${idx}-${tok.word}`}
                       type="button"
-                      title="לחץ להסרה"
+                      title={isStudent ? 'לַחֲצוּ לְהָסִיר' : 'לחץ להסרה'}
                       onClick={() =>
                         setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer transition-colors hover:opacity-85 ${style.chipClass}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold leading-normal cursor-pointer transition-colors hover:opacity-85 ${style.chipClass}`}
                     >
                       <span className={style.iconTintClass}>
                         <AacPictogram iconId={resolveIconId(tok.word)} className="w-4 h-4" />
                       </span>
-                      <span>{tok.word}</span>
+                      <span>{getDisplayWord(tok.word, isStudent)}</span>
                       <span className="text-[10px] opacity-60">✕</span>
                     </button>
                   );
@@ -1263,23 +1520,43 @@ export function WorkspaceShell({
               )}
             </div>
 
-            <input
-              type="text"
-              value={manualText}
-              disabled={!canSendInRoom}
-              onChange={(e) => handleManualChange(e.target.value)}
-              onKeyDown={handleManualKeyDown}
-              maxLength={LIMITS.MESSAGE_TEXT_MAX}
-              placeholder={
-                isRoomPending
-                  ? 'ההקלדה תיפתח לאחר אישור מורה...'
-                  : isRoomClosed
-                    ? 'השיחה סגורה והתוכן נמחק'
-                    : 'או הקלידו מילה / משפט חופשי...'
-              }
-              aria-label="הקלדה ידנית של הודעה"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:bg-slate-50"
-            />
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <span>
+                  {isStudent
+                    ? 'כְּתִיבָה בְּמִקְלֶדֶת (אֶפְשָׁר לְהַקְלִיד מִלָּה)'
+                    : 'הקלדה חופשית (שילוב סמלים וכתיבה)'}
+                </span>
+                <InfoHelpButton
+                  topicId="free-typing"
+                  onOpenHelp={openHelp}
+                  label="הסבר על כתיבה חופשית"
+                />
+              </div>
+              <input
+                type="text"
+                value={manualText}
+                disabled={!canSendInRoom}
+                onChange={(e) => handleManualChange(e.target.value)}
+                onKeyDown={handleManualKeyDown}
+                maxLength={LIMITS.MESSAGE_TEXT_MAX}
+                placeholder={
+                  isRoomPending
+                    ? isStudent
+                      ? 'הַכְּתִיבָה תִּפָּתַח אַחֲרֵי אִשּׁוּר מוֹרָה...'
+                      : 'ההקלדה תיפתח לאחר אישור מורה...'
+                    : isRoomClosed
+                      ? isStudent
+                        ? 'הַשִּׂיחָה סְגוּרָה'
+                        : 'השיחה סגורה והתוכן נמחק'
+                      : isStudent
+                        ? 'אוֹ הַקְלִידוּ מִלָּה / מִשְׁפָּט...'
+                        : 'או הקלידו מילה / משפט חופשי...'
+                }
+                aria-label="הקלדה ידנית של הודעה"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:bg-slate-50"
+              />
+            </div>
 
             {sendError && (
               <div
@@ -1291,43 +1568,55 @@ export function WorkspaceShell({
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={handleUndoToken}
-                disabled={composerTokens.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <Delete className="w-3.5 h-3.5 shrink-0" />
-                מחק אחרון
-              </button>
-              <button
-                type="button"
-                onClick={handleClearComposer}
-                disabled={composerTokens.length === 0 && !manualText}
-                className="py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
-              >
-                נקה הכל
-              </button>
-              <button
-                type="submit"
-                disabled={
-                  !canSendInRoom ||
-                  !e2eeReady ||
-                  sending ||
-                  (composerTokens.length === 0 && !manualText.trim())
-                }
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white font-semibold text-xs sm:text-sm cursor-pointer transition-colors whitespace-nowrap"
-              >
-                שלח
-                <Send className="w-3.5 h-3.5 -scale-x-100 shrink-0" />
-              </button>
-            </div>
-
-            <div className="text-[11px] text-slate-400 text-center pt-0.5">
-              {canSendInRoom && !e2eeReady
-                ? 'ממתין שהמשתתף השני יפתח את החדר להחלפת מפתחות הצפנה...'
-                : 'הודעות מוצפנות מקצה לקצה (AES-256-GCM) · התוכן נמחק לצמיתות בסגירת השיחה'}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={handleUndoToken}
+                  disabled={composerTokens.length === 0}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Delete className="w-3.5 h-3.5 shrink-0" />
+                  {isStudent ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearComposer}
+                  disabled={composerTokens.length === 0 && !manualText}
+                  className="py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  {isStudent ? 'נַקֵּה הַכֹּל' : 'נקה הכל'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    !canSendInRoom ||
+                    !e2eeReady ||
+                    sending ||
+                    (composerTokens.length === 0 && !manualText.trim())
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white font-semibold text-xs sm:text-sm cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  {isStudent ? 'שְׁלַח' : 'שלח'}
+                  <Send className="w-3.5 h-3.5 -scale-x-100 shrink-0" />
+                </button>
+              </div>
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-0.5">
+                <span className="text-center leading-relaxed">
+                  {canSendInRoom && !e2eeReady
+                    ? isStudent
+                      ? 'מַמְתִּין לַחִבּוּר הַשֵּׁנִי...'
+                      : 'ממתין שהמשתתף השני יפתח את החדר להחלפת מפתחות הצפנה...'
+                    : isStudent
+                      ? 'הַשִּׂיחָה מוּגֶנֶת וְנִמְחֶקֶת בַּסּוֹף'
+                      : 'הודעות מוצפנות מקצה לקצה (AES-256-GCM) · התוכן נמחק לצמיתות בסגירת השיחה'}
+                </span>
+                <InfoHelpButton
+                  topicId="composer-actions"
+                  onOpenHelp={openHelp}
+                  label="הסבר על כפתורי השליחה והמחיקה"
+                />
+              </div>
             </div>
           </form>
         </section>
@@ -1337,10 +1626,56 @@ export function WorkspaceShell({
           <SymbolBoard
             onSelectSymbol={handleSelectSymbol}
             onSelectFamily={(label) => speak(label)}
+            onOpenHelp={openHelp}
+            useNiqqud={isStudent}
             disabled={!canSendInRoom}
           />
         </div>
       </main>
+
+      {/* Subtle Copyright & Help Footer */}
+      <footer className="border-t border-slate-200/80 bg-white/80 mt-auto">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+          <LicenseBadges compact isStudent={isStudent} />
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {isStudent && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setTeacherReqOpen(true)}
+                  className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
+                >
+                  בקשת גישה למורים
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => openHelp('getting-started')}
+              className="hover:text-blue-700 font-medium cursor-pointer"
+            >
+              {isStudent ? 'מַדְרִיךְ' : 'מדריך שימוש'}
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="hover:text-blue-700 font-medium cursor-pointer"
+            >
+              {isStudent ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setTermsOpen(true)}
+              className="hover:text-blue-700 font-medium cursor-pointer"
+            >
+              {isStudent ? 'תְּנָאֵי שִׁמּוּשׁ' : 'תנאי שימוש'}
+            </button>
+          </div>
+        </div>
+      </footer>
 
       {/* Rooms Drawer */}
       {roomsDrawerOpen && (
@@ -1607,6 +1942,41 @@ export function WorkspaceShell({
           onNotify={showToast}
         />
       )}
+
+      {/* Searchable Indexed Help Guide (Student Niqqud + Teacher Pedagogical Guide) */}
+      <HelpGuideModal
+        open={helpOpen}
+        defaultAudience={isStudent ? 'student' : 'teacher'}
+        initialTopicId={helpTopic}
+        onClose={() => setHelpOpen(false)}
+        onOpenAbout={() => setAboutOpen(true)}
+      />
+
+      {/* About & Developer Info + Copyright Symbols */}
+      <AboutModal
+        open={aboutOpen}
+        isStudent={isStudent}
+        onClose={() => setAboutOpen(false)}
+        onOpenGuide={() => openHelp('getting-started')}
+      />
+
+      {/* Teacher Access Request Form (for unapproved educators) */}
+      <TeacherAccessRequestModal
+        open={teacherReqOpen}
+        me={me}
+        userEmail={userEmail}
+        onClose={() => setTeacherReqOpen(false)}
+        onSubmitted={() => showToast('בקשת הגישה נשלחה לאישור מנהל העל')}
+      />
+
+      {/* Viewable Terms of Use */}
+      <TermsOfUseModal
+        open={termsOpen}
+        mode="view"
+        isStaff={isStaff}
+        displayName={me.displayName}
+        onClose={() => setTermsOpen(false)}
+      />
 
       {/* Clean subtle toast */}
       {toast && (

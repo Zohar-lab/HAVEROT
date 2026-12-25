@@ -64,7 +64,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
               </div>
               <div className="flex items-center gap-3 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
                 <img
-                  src="/apple-touch-icon.png"
+                  src="./apple-touch-icon.png"
                   alt="מאמן תקשורת סמלים"
                   className="w-12 h-12 rounded-xl border border-slate-200 bg-white shrink-0"
                 />
