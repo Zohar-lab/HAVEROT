@@ -168,6 +168,33 @@ service cloud.firestore {
         && data.reviewedAt is timestamp;
     }
 
+    function isValidTeacherFeedback(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'senderName', 'senderHandle', 'senderRole',
+          'category', 'rating', 'subject', 'message', 'source',
+          'status', 'createdAt', 'reviewedBy', 'reviewedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'senderName', 'senderHandle', 'senderRole',
+          'category', 'rating', 'subject', 'message', 'source',
+          'status', 'createdAt', 'reviewedBy', 'reviewedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && isValidHandle(data.senderHandle)
+        && data.senderRole is string && data.senderRole in ['super_admin', 'teacher']
+        && data.category is string && data.category in ['bug', 'idea', 'pedagogy', 'symbols', 'other']
+        && data.rating is int && data.rating >= 0 && data.rating <= 5
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 100
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 1500
+        && data.source is string && data.source in ['about', 'guide', 'workspace']
+        && data.status is string && data.status in ['new', 'reviewed']
+        && data.createdAt is timestamp
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.reviewedAt is timestamp;
+    }
+
     function isValidModerationConfig(data) {
       return data.keys().hasAll(['words', 'blockSending', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['words', 'blockSending', 'updatedBy', 'updatedAt'])
@@ -373,6 +400,41 @@ service cloud.firestore {
         );
 
       allow delete: if isSuperAdmin() && isValidHash(emailHash);
+    }
+
+    // ---------------------------------------------------------
+    // Teacher Feedback (submitted by teachers, reviewed in Super Admin console)
+    // ---------------------------------------------------------
+    match /teacherFeedback/{feedbackId} {
+      allow get: if isSuperAdmin() && isValidId(feedbackId);
+      allow list: if isSuperAdmin();
+
+      allow create: if isTeacher()
+        && isValidId(feedbackId)
+        && isValidTeacherFeedback(incoming())
+        && incoming().id == feedbackId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'new'
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().reviewedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().senderRole == 'super_admin')
+          || (!isSuperAdmin() && incoming().senderRole == 'teacher')
+        );
+
+      allow update: if isSuperAdmin()
+        && isValidId(feedbackId)
+        && isValidTeacherFeedback(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().status == 'reviewed'
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().reviewedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt']);
+
+      allow delete: if isSuperAdmin() && isValidId(feedbackId);
     }
 
     // ---------------------------------------------------------

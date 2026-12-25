@@ -5,6 +5,7 @@ import {
   Copy,
   Lock,
   Mail,
+  MessageSquarePlus,
   PenLine,
   ShieldCheck,
   Sparkles,
@@ -17,6 +18,7 @@ interface AboutModalProps {
   isStudent?: boolean;
   onClose: () => void;
   onOpenGuide: () => void;
+  onOpenFeedback?: () => void;
 }
 
 const DEVELOPER_EMAIL = 'ZOHARRB@Gmail.com';
@@ -26,6 +28,7 @@ export function AboutModal({
   isStudent = false,
   onClose,
   onOpenGuide,
+  onOpenFeedback,
 }: AboutModalProps) {
   const [copied, setCopied] = useState(false);
 
@@ -213,17 +216,32 @@ export function AboutModal({
 
           {/* Footer actions */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenGuide();
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F0F7FC] hover:bg-[#e3eff8] border border-[#CFE3F3] text-[#173D5C] text-xs font-semibold cursor-pointer transition-colors"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              {isStudent ? 'פְּתַח אֶת הַמַּדְרִיךְ' : 'פתח מדריך מלא'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenGuide();
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F0F7FC] hover:bg-[#e3eff8] border border-[#CFE3F3] text-[#173D5C] text-xs font-semibold cursor-pointer transition-colors"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                {isStudent ? 'פְּתַח אֶת הַמַּדְרִיךְ' : 'פתח מדריך מלא'}
+              </button>
+              {!isStudent && onOpenFeedback && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenFeedback();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#EFF8F3] hover:bg-[#dff1e7] border border-[#C5E4D3] text-[#18442D] text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5 text-[#2B8255]" />
+                  שליחת משוב
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={onClose}

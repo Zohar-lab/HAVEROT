@@ -36,6 +36,8 @@ export const LIMITS = {
   SCHOOL_NAME_MAX: 100,
   ROLE_TITLE_MAX: 80,
   REQUEST_NOTES_MAX: 300,
+  FEEDBACK_SUBJECT_MAX: 100,
+  FEEDBACK_MESSAGE_MAX: 1500,
 } as const;
 
 export const PHONE_REGEX = /^[0-9+\-\s()]{7,24}$/;

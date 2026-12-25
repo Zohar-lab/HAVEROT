@@ -77,12 +77,20 @@ import type {
   MessageDoc,
   ModerationAlertDoc,
   ModerationConfigDoc,
+  FeedbackSource,
   P2PDirectPacket,
   RoomDoc,
   RoomMemberDoc,
   SymbolToken,
   UserProfile,
 } from '../types';
+import {
+  clearLearnedHabits,
+  getSentenceSuggestions,
+  hasLearnedHabits,
+  learnFromSentWords,
+  type SentenceSuggestion,
+} from '../lib/sentenceCompleter';
 import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
 import { AdminPanelModal } from './AdminPanelModal';
@@ -92,8 +100,10 @@ import { LicenseBadges } from './LicenseBadges';
 import { NewConversationModal } from './NewConversationModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RoomInfoDrawer } from './RoomInfoDrawer';
+import { SentenceSuggestionBar } from './SentenceSuggestionBar';
 import { SymbolBoard } from './SymbolBoard';
 import { TeacherAccessRequestModal } from './TeacherAccessRequestModal';
+import { TeacherFeedbackModal } from './TeacherFeedbackModal';
 import { TermsOfUseModal } from './TermsOfUseModal';
 
 interface WorkspaceShellProps {
@@ -158,7 +168,7 @@ export function WorkspaceShell({
   const [modalInitialCode, setModalInitialCode] = useState('');
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState<
-    'approvals' | 'alerts' | 'words' | 'teachers'
+    'approvals' | 'alerts' | 'words' | 'teachers' | 'feedback'
   >('approvals');
   const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
@@ -166,8 +176,12 @@ export function WorkspaceShell({
   const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackSource, setFeedbackSource] = useState<FeedbackSource>('about');
   const [teacherReqOpen, setTeacherReqOpen] = useState(false);
   const [pendingTeacherRequestsCount, setPendingTeacherRequestsCount] = useState(0);
+  const [newFeedbackCount, setNewFeedbackCount] = useState(0);
+  const [habitVersion, setHabitVersion] = useState(0);
 
   const openHelp = useCallback((topicId?: HelpTopicId) => {
     setHelpTopic(topicId ?? null);
@@ -249,7 +263,32 @@ export function WorkspaceShell({
     [isStaff, alerts],
   );
 
-  const staffBadgeCount = pendingRoomsCount + newAlertsCount + pendingTeacherRequestsCount;
+  const staffBadgeCount =
+    pendingRoomsCount + newAlertsCount + pendingTeacherRequestsCount + newFeedbackCount;
+
+  const isPrefixTyping = !/\s$/.test(manualText) && manualText.trim().length > 0;
+  const composerWords = useMemo(
+    () => composerTokens.map((t) => t.word),
+    [composerTokens],
+  );
+  const sentenceSuggestions = useMemo(
+    () =>
+      getSentenceSuggestions({
+        uid: me.uid,
+        composerWords,
+        manualText,
+        blockedWords: moderationWords,
+        maxResults: 5,
+      }),
+    // habitVersion forces recompute after local learning/reset
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [me.uid, composerWords, manualText, moderationWords, habitVersion],
+  );
+  const canResetHabits = useMemo(
+    () => hasLearnedHabits(me.uid),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [me.uid, habitVersion],
+  );
 
   const isRoomClosed =
     activeRoom?.status === 'closed' || activeRoom?.status === 'archived';
@@ -429,6 +468,28 @@ export function WorkspaceShell({
       q,
       (snapshot) => {
         setPendingTeacherRequestsCount(snapshot.size);
+      },
+      () => {
+        // Non-fatal badge sync
+      },
+    );
+    return unsubscribe;
+  }, [me.role]);
+
+  useEffect(() => {
+    if (me.role !== 'super_admin') {
+      setNewFeedbackCount(0);
+      return;
+    }
+    const q = query(
+      collection(db, 'teacherFeedback'),
+      where('status', '==', 'new'),
+      limit(50),
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        setNewFeedbackCount(snapshot.size);
       },
       () => {
         // Non-fatal badge sync
@@ -758,6 +819,11 @@ export function WorkspaceShell({
       if (mode === 'lan_p2p') {
         sendPacket({ type: 'message_hint', ts: Date.now(), messageId: id });
       }
+      // Update local privacy-first bigram habits ONLY for clean sent messages
+      if (matchedWords.length === 0) {
+        learnFromSentWords(me.uid, fullText.split(/\s+/), moderationWords);
+        setHabitVersion((v) => v + 1);
+      }
     } catch (err) {
       setComposerTokens(prevTokens);
       setManualText(prevManual);
@@ -959,7 +1025,9 @@ export function WorkspaceShell({
                         ? 'alerts'
                         : pendingTeacherRequestsCount > 0 && me.role === 'super_admin'
                           ? 'teachers'
-                          : 'approvals',
+                          : newFeedbackCount > 0 && me.role === 'super_admin'
+                            ? 'feedback'
+                            : 'approvals',
                     );
                     setAdminOpen(true);
                   }}
@@ -1520,6 +1588,42 @@ export function WorkspaceShell({
               )}
             </div>
 
+            {canSendInRoom && (
+              <SentenceSuggestionBar
+                suggestions={sentenceSuggestions}
+                useNiqqud={isStudent}
+                disabled={!canSendInRoom}
+                isPrefixMode={isPrefixTyping}
+                canResetHabits={canResetHabits}
+                onOpenHelp={openHelp}
+                onSelect={(sug: SentenceSuggestion) => {
+                  setSendError(null);
+                  if (sug.mode === 'complete') {
+                    setManualText((prev) => {
+                      const trimmedEnd = prev.trimEnd();
+                      const lastSpace = trimmedEnd.lastIndexOf(' ');
+                      const prefix = lastSpace >= 0 ? `${trimmedEnd.slice(0, lastSpace + 1)}` : '';
+                      return `${prefix}${sug.word} `;
+                    });
+                    speak(sug.word);
+                  } else {
+                    setComposerTokens((prev) => {
+                      if (prev.length >= LIMITS.TOKEN_COUNT_MAX) return prev;
+                      return [...prev, { word: sug.word, emoji: sug.emoji }];
+                    });
+                    speak(sug.word);
+                  }
+                }}
+                onResetHabits={() => {
+                  clearLearnedHabits(me.uid);
+                  setHabitVersion((v) => v + 1);
+                  showToast(
+                    isStudent ? 'הַלְּמִידָה אֻפְּסָה' : 'למידת ההרגלים המקומית אופסה',
+                  );
+                }}
+              />
+            )}
+
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
                 <span>
@@ -1950,6 +2054,14 @@ export function WorkspaceShell({
         initialTopicId={helpTopic}
         onClose={() => setHelpOpen(false)}
         onOpenAbout={() => setAboutOpen(true)}
+        onOpenFeedback={
+          isStaff
+            ? () => {
+                setFeedbackSource('guide');
+                setFeedbackOpen(true);
+              }
+            : undefined
+        }
       />
 
       {/* About & Developer Info + Copyright Symbols */}
@@ -1958,6 +2070,23 @@ export function WorkspaceShell({
         isStudent={isStudent}
         onClose={() => setAboutOpen(false)}
         onOpenGuide={() => openHelp('getting-started')}
+        onOpenFeedback={
+          isStaff
+            ? () => {
+                setFeedbackSource('about');
+                setFeedbackOpen(true);
+              }
+            : undefined
+        }
+      />
+
+      {/* Teacher Feedback Modal (routed to Super Admin console) */}
+      <TeacherFeedbackModal
+        open={feedbackOpen}
+        me={me}
+        source={feedbackSource}
+        onClose={() => setFeedbackOpen(false)}
+        onSubmitted={() => showToast('תודה! המשוב נשלח למסוף הניהול')}
       />
 
       {/* Teacher Access Request Form (for unapproved educators) */}

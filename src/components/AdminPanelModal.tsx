@@ -7,11 +7,13 @@ import {
   Check,
   CheckCircle2,
   Loader2,
+  MessageSquareText,
   Phone,
   Plus,
   Search,
   Shield,
   ShieldAlert,
+  Star,
   Trash2,
   UserPlus,
   Users,
@@ -26,21 +28,28 @@ import {
   approveTeacherRequest,
   closeAndWipeRoom,
   deleteModerationAlert,
+  deleteTeacherFeedback,
   deleteTeacherRequest,
   markAlertHandled,
+  markFeedbackReviewed,
   rejectTeacherRequest,
   removeTeacher,
   saveModerationConfig,
 } from '../lib/workspaceService';
+import {
+  FEEDBACK_CATEGORY_LABELS,
+  FEEDBACK_SOURCE_LABELS,
+} from './TeacherFeedbackModal';
 import type {
   ModerationAlertDoc,
   RoomDoc,
   TeacherDoc,
+  TeacherFeedbackDoc,
   TeacherRequestDoc,
   UserProfile,
 } from '../types';
 
-type AdminTab = 'approvals' | 'alerts' | 'words' | 'teachers';
+type AdminTab = 'approvals' | 'alerts' | 'words' | 'teachers' | 'feedback';
 
 interface AdminPanelModalProps {
   open: boolean;
@@ -102,13 +111,16 @@ export function AdminPanelModal({
   const [teachersLoading, setTeachersLoading] = useState(false);
   const [teacherRequests, setTeacherRequests] = useState<TeacherRequestDoc[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
+  const [feedbackItems, setFeedbackItems] = useState<TeacherFeedbackDoc[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
   const [addingTeacher, setAddingTeacher] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setTab(initialTab === 'teachers' && !isSuperAdmin ? 'approvals' : initialTab);
+      const restrictedTab = (initialTab === 'teachers' || initialTab === 'feedback') && !isSuperAdmin;
+      setTab(restrictedTab ? 'approvals' : initialTab);
       setPanelError(null);
       setConfirmCloseRoomId(null);
       setConfirmRemoveTeacherHash(null);
@@ -161,9 +173,38 @@ export function AdminPanelModal({
     return unsubscribe;
   }, [open, isSuperAdmin]);
 
+  useEffect(() => {
+    if (!open || !isSuperAdmin) return;
+    setFeedbackLoading(true);
+    const q = query(collection(db, 'teacherFeedback'), limit(100));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as TeacherFeedbackDoc);
+        list.sort((a, b) => {
+          if (a.status !== b.status) return a.status === 'new' ? -1 : 1;
+          const ta = a.createdAt?.toMillis?.() ?? 0;
+          const tb = b.createdAt?.toMillis?.() ?? 0;
+          return tb - ta;
+        });
+        setFeedbackItems(list);
+        setFeedbackLoading(false);
+      },
+      () => {
+        setFeedbackLoading(false);
+      },
+    );
+    return unsubscribe;
+  }, [open, isSuperAdmin]);
+
   const pendingTeacherRequestsCount = useMemo(
     () => teacherRequests.filter((r) => r.status === 'pending').length,
     [teacherRequests],
+  );
+
+  const newFeedbackCount = useMemo(
+    () => feedbackItems.filter((f) => f.status === 'new').length,
+    [feedbackItems],
   );
 
   const pendingRooms = useMemo(
@@ -358,6 +399,32 @@ export function AdminPanelModal({
     }
   };
 
+  const handleMarkFeedbackReviewed = async (feedbackId: string) => {
+    setBusyId(`fbk-${feedbackId}`);
+    setPanelError(null);
+    try {
+      await markFeedbackReviewed(me, feedbackId);
+      onNotify('המשוב סומן כנקרא');
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : 'שגיאה בעדכון המשוב.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteFeedback = async (feedbackId: string) => {
+    setBusyId(`fbk-${feedbackId}`);
+    setPanelError(null);
+    try {
+      await deleteTeacherFeedback(feedbackId);
+      onNotify('המשוב נמחק');
+    } catch (err) {
+      setPanelError(err instanceof Error ? err.message : 'שגיאה במחיקת המשוב.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
@@ -450,23 +517,42 @@ export function AdminPanelModal({
             </button>
 
             {isSuperAdmin && (
-              <button
-                type="button"
-                onClick={() => setTab('teachers')}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  tab === 'teachers'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                רשימת מורים
-                {pendingTeacherRequestsCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-bold bg-blue-100 text-blue-800 rounded-md tabular-nums">
-                    {pendingTeacherRequestsCount}
-                  </span>
-                )}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setTab('teachers')}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    tab === 'teachers'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  רשימת מורים
+                  {pendingTeacherRequestsCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[11px] font-bold bg-blue-100 text-blue-800 rounded-md tabular-nums">
+                      {pendingTeacherRequestsCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('feedback')}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    tab === 'feedback'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <MessageSquareText className="w-3.5 h-3.5" />
+                  משובי מורים
+                  {newFeedbackCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-md tabular-nums">
+                      {newFeedbackCount}
+                    </span>
+                  )}
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -1142,6 +1228,116 @@ export function AdminPanelModal({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {tab === 'feedback' && isSuperAdmin && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900">
+                  משובים מהמורים והצוות החינוכי ({feedbackItems.length})
+                </h3>
+                <span className="text-xs text-slate-500">
+                  {newFeedbackCount > 0 ? `${newFeedbackCount} חדשים` : 'הכל נקרא'}
+                </span>
+              </div>
+
+              {feedbackLoading ? (
+                <div className="h-20 bg-slate-100 rounded-xl" />
+              ) : feedbackItems.length === 0 ? (
+                <div className="bg-white border border-slate-200/80 rounded-xl p-8 text-center text-xs text-slate-500">
+                  עדיין לא התקבלו משובים ממורים. מורים יכולים לשלוח משוב מתוך דף אודות או מהמדריך.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {feedbackItems.map((fb) => {
+                    const isBusy = busyId === `fbk-${fb.id}`;
+                    const isNew = fb.status === 'new';
+                    return (
+                      <div
+                        key={fb.id}
+                        className={`bg-white rounded-xl p-4 border space-y-2.5 ${
+                          isNew ? 'border-emerald-200' : 'border-slate-200/80 opacity-85'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            <span className="text-sm font-bold text-slate-900">
+                              {fb.subject}
+                            </span>
+                            <span className="px-2 py-0.5 text-[11px] font-semibold bg-[#F0F7FC] border border-[#CFE3F3] text-[#173D5C] rounded-md">
+                              {FEEDBACK_CATEGORY_LABELS[fb.category]}
+                            </span>
+                            {isNew && (
+                              <span className="px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-md">
+                                חדש
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                            {formatDateTime(fb.createdAt)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap text-xs text-slate-600">
+                          <span className="font-semibold text-slate-800">{fb.senderName}</span>
+                          <span className="font-mono text-slate-400" dir="ltr">
+                            @{fb.senderHandle}
+                          </span>
+                          <span className="text-slate-300">·</span>
+                          <span>{FEEDBACK_SOURCE_LABELS[fb.source]}</span>
+                          {fb.rating > 0 && (
+                            <>
+                              <span className="text-slate-300">·</span>
+                              <span className="inline-flex items-center gap-0.5" aria-label={`דירוג ${fb.rating} מתוך 5`}>
+                                {[1, 2, 3, 4, 5].map((s) => (
+                                  <Star
+                                    key={s}
+                                    className={`w-3.5 h-3.5 ${
+                                      s <= fb.rating
+                                        ? 'fill-amber-400 text-amber-500'
+                                        : 'text-slate-200'
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        <p className="text-xs sm:text-sm text-slate-800 bg-slate-50 border border-slate-200/70 rounded-xl px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap">
+                          {fb.message}
+                        </p>
+
+                        <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                          <div>
+                            {isNew && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleMarkFeedbackReviewed(fb.id)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                סמן כנקרא
+                              </button>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleDeleteFeedback(fb.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            מחק משוב
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

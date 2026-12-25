@@ -631,6 +631,95 @@
         "reviewedBy",
         "reviewedAt"
       ]
+    },
+    "TeacherFeedback": {
+      "title": "TeacherFeedback",
+      "description": "Feedback submitted by authorized teachers from About or Help Guide, routed to the Super Admin console.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["super_admin", "teacher"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["bug", "idea", "pedagogy", "symbols", "other"]
+        },
+        "rating": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1500
+        },
+        "source": {
+          "type": "string",
+          "enum": ["about", "guide", "workspace"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "senderName",
+        "senderHandle",
+        "senderRole",
+        "category",
+        "rating",
+        "subject",
+        "message",
+        "source",
+        "status",
+        "createdAt",
+        "reviewedBy",
+        "reviewedAt"
+      ]
     }
   },
   "firestore": {
@@ -657,6 +746,10 @@
     "/teacherRequests/{emailHash}": {
       "schema": { "$ref": "#/entities/TeacherRequest" },
       "description": "Educator access requests containing contact details, readable only by requester and Super Admin."
+    },
+    "/teacherFeedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/TeacherFeedback" },
+      "description": "Teacher feedback submitted from About or Help Guide, readable and managed in the Super Admin console."
     },
     "/moderationConfig/{docId}": {
       "schema": { "$ref": "#/entities/ModerationConfig" },

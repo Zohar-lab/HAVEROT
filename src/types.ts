@@ -63,6 +63,27 @@ export interface TeacherRequestDoc {
   reviewedAt?: Timestamp | null;
 }
 
+export type FeedbackCategory = 'bug' | 'idea' | 'pedagogy' | 'symbols' | 'other';
+export type FeedbackSource = 'about' | 'guide' | 'workspace';
+export type FeedbackStatus = 'new' | 'reviewed';
+
+export interface TeacherFeedbackDoc {
+  id: string;
+  uid: string;
+  senderName: string;
+  senderHandle: string;
+  senderRole: 'super_admin' | 'teacher';
+  category: FeedbackCategory;
+  rating: number;
+  subject: string;
+  message: string;
+  source: FeedbackSource;
+  status: FeedbackStatus;
+  createdAt?: Timestamp | null;
+  reviewedBy: string;
+  reviewedAt?: Timestamp | null;
+}
+
 export interface ModerationConfigDoc {
   words: string[];
   blockSending: boolean;

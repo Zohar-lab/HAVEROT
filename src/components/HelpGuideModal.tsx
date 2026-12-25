@@ -3,6 +3,7 @@ import {
   BookOpen,
   GraduationCap,
   HeartHandshake,
+  MessageSquarePlus,
   Search,
   Sparkles,
   Volume2,
@@ -24,6 +25,7 @@ interface HelpGuideModalProps {
   initialTopicId?: HelpTopicId | null;
   onClose: () => void;
   onOpenAbout: () => void;
+  onOpenFeedback?: () => void;
 }
 
 export function HelpGuideModal({
@@ -32,6 +34,7 @@ export function HelpGuideModal({
   initialTopicId = null,
   onClose,
   onOpenAbout,
+  onOpenFeedback,
 }: HelpGuideModalProps) {
   const [audience, setAudience] = useState<HelpAudience>(defaultAudience);
   const [searchQuery, setSearchQuery] = useState('');
@@ -149,6 +152,19 @@ export function HelpGuideModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {!isStudentTab && onOpenFeedback && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenFeedback();
+                }}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFF8F3] hover:bg-[#dff1e7] border border-[#C5E4D3] text-xs font-semibold text-[#18442D] cursor-pointer transition-colors"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5 text-[#2B8255]" />
+                שליחת משוב
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -363,20 +379,35 @@ export function HelpGuideModal({
               })
             )}
 
-            <div className="pt-2 flex items-center justify-between gap-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAbout();
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-              >
-                <HeartHandshake className="w-4 h-4" />
-                {isStudentTab
-                  ? 'אוֹדוֹת הָאֲפְּלִיקַצְיָה וּפְרָטֵי הַמְּפַתֵּחַ'
-                  : 'אודות האפליקציה ופרטי המפתח (ZOHARRB@Gmail.com)'}
-              </button>
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAbout();
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                >
+                  <HeartHandshake className="w-4 h-4" />
+                  {isStudentTab
+                    ? 'אוֹדוֹת הָאֲפְּלִיקַצְיָה וּפְרָטֵי הַמְּפַתֵּחַ'
+                    : 'אודות האפליקציה ופרטי המפתח (ZOHARRB@Gmail.com)'}
+                </button>
+                {!isStudentTab && onOpenFeedback && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFeedback();
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2B8255] hover:underline cursor-pointer"
+                  >
+                    <MessageSquarePlus className="w-4 h-4" />
+                    שליחת משוב למנהל העל
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={onClose}

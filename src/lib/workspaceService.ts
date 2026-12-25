@@ -33,6 +33,8 @@ import {
 import type {
   DeliveryMode,
   EmailDirectoryEntry,
+  FeedbackCategory,
+  FeedbackSource,
   RoomDoc,
   RoomMemberDoc,
   RoomStatus,
@@ -835,6 +837,77 @@ export async function deleteTeacherRequest(emailHash: string): Promise<void> {
   const path = `teacherRequests/${emailHash}`;
   try {
     await deleteDoc(doc(db, 'teacherRequests', emailHash));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function submitTeacherFeedback(
+  me: UserProfile,
+  input: {
+    category: FeedbackCategory;
+    rating: number;
+    subject: string;
+    message: string;
+    source: FeedbackSource;
+  },
+): Promise<void> {
+  if (!isStaffRole(me.role)) {
+    throw new Error('שליחת משוב זמינה למורים ולצוות חינוכי מורשה בלבד.');
+  }
+
+  const subject = sanitizeText(input.subject, LIMITS.FEEDBACK_SUBJECT_MAX);
+  const message = sanitizeText(input.message, LIMITS.FEEDBACK_MESSAGE_MAX);
+  const rating = Math.max(0, Math.min(5, Math.round(input.rating)));
+
+  if (subject.length < 2) {
+    throw new Error('יש להזין נושא קצר (לפחות 2 תווים).');
+  }
+  if (message.length < 5) {
+    throw new Error('יש להזין תוכן משוב (לפחות 5 תווים).');
+  }
+
+  const id = generateDocId('fbk');
+  const path = `teacherFeedback/${id}`;
+  try {
+    await setDoc(doc(db, 'teacherFeedback', id), {
+      id,
+      uid: me.uid,
+      senderName: sanitizeText(me.displayName, LIMITS.DISPLAY_NAME_MAX) || me.orgHandle,
+      senderHandle: me.orgHandle,
+      senderRole: me.role === 'super_admin' ? 'super_admin' : 'teacher',
+      category: input.category,
+      rating,
+      subject,
+      message,
+      source: input.source,
+      status: 'new',
+      createdAt: serverTimestamp(),
+      reviewedBy: '',
+      reviewedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function markFeedbackReviewed(me: UserProfile, feedbackId: string): Promise<void> {
+  const path = `teacherFeedback/${feedbackId}`;
+  try {
+    await updateDoc(doc(db, 'teacherFeedback', feedbackId), {
+      status: 'reviewed',
+      reviewedBy: me.uid,
+      reviewedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteTeacherFeedback(feedbackId: string): Promise<void> {
+  const path = `teacherFeedback/${feedbackId}`;
+  try {
+    await deleteDoc(doc(db, 'teacherFeedback', feedbackId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
