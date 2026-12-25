@@ -1,0 +1,570 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public organizational profile without raw email PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "orgHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+        },
+        "stationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "orgHandle", "domain", "stationLabel", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner-only isolated PII document containing verified organizational email.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@edu-haifa\\.org(\\.il)?$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "EmailDirectoryEntry": {
+      "title": "EmailDirectoryEntry",
+      "description": "Exact-match SHA-256 hash lookup entry so peers can find classmates by organizational email without listing emails.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "orgHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+        },
+        "stationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "orgHandle", "domain", "stationLabel", "updatedAt"]
+    },
+    "StationCode": {
+      "title": "StationCode",
+      "description": "Short 6-character LAN pairing code linking a classroom computer station to an open pairing room.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "orgHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+        },
+        "stationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "uid", "displayName", "orgHandle", "domain", "stationLabel", "roomId", "createdAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "A two-computer messaging conversation (direct email lookup or LAN pairing code).",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["direct", "lan_pair"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantIds": {
+          "type": "array",
+          "description": "Bounded array of 1 to 2 participant UIDs for list query scoping."
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "lastMessageSenderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_approval", "waiting", "active", "closed", "archived"]
+        },
+        "stationCode": {
+          "type": "string",
+          "maxLength": 6
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "type",
+        "title",
+        "createdBy",
+        "participantIds",
+        "lastMessageText",
+        "lastMessageSenderId",
+        "status",
+        "stationCode",
+        "createdAt",
+        "updatedAt",
+        "lastMessageAt"
+      ]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Master Gate membership subcollection record for a room participant.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "orgHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+        },
+        "stationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "peer"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastReadAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "orgHandle", "domain", "stationLabel", "role", "joinedAt", "lastReadAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A single text message sent within a two-computer room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "deliveryMode": {
+          "type": "string",
+          "enum": ["cloud", "lan_p2p"]
+        },
+        "tokens": {
+          "type": "array",
+          "description": "Bounded list (max 20) of symbol+word objects { word, emoji } for visual AAC messaging."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "roomId", "senderId", "senderName", "senderHandle", "text", "deliveryMode", "createdAt"]
+    },
+    "Signal": {
+      "title": "Signal",
+      "description": "Ephemeral WebRTC SDP/ICE signaling message for establishing a direct local P2P DataChannel.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["offer", "answer", "candidate", "hangup"]
+        },
+        "payload": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "roomId", "senderId", "targetId", "kind", "payload", "createdAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Authorized teacher entry managed exclusively by the Super Admin.",
+      "type": "object",
+      "properties": {
+        "emailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@edu-haifa\\.org(\\.il)?$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["teacher"]
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["emailHash", "email", "displayName", "role", "addedBy", "createdAt"]
+    },
+    "ModerationConfig": {
+      "title": "ModerationConfig",
+      "description": "Configurable blocked offensive/violent words list managed by teachers and Super Admin.",
+      "type": "object",
+      "properties": {
+        "words": {
+          "type": "array",
+          "description": "Bounded list (max 150) of lowercase blocked words/phrases."
+        },
+        "blockSending": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["words", "blockSending", "updatedBy", "updatedAt"]
+    },
+    "ModerationAlert": {
+      "title": "ModerationAlert",
+      "description": "Real-time alert sent to teachers when a student message contains blocked offensive or violent words.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "matchedWords": {
+          "type": "array",
+          "description": "Bounded list (1 to 10) of matched blocked words."
+        },
+        "excerpt": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "handled"]
+        },
+        "blocked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "handledBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "handledAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "roomId",
+        "roomTitle",
+        "senderId",
+        "senderName",
+        "senderHandle",
+        "matchedWords",
+        "excerpt",
+        "status",
+        "blocked",
+        "createdAt",
+        "handledBy",
+        "handledAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Organizational non-PII user profile."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-isolated PII document storing the verified organizational email address."
+    },
+    "/emailDirectory/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailDirectoryEntry" },
+      "description": "SHA-256 hash directory allowing exact-email lookup without exposing or enumerating emails."
+    },
+    "/stationCodes/{code}": {
+      "schema": { "$ref": "#/entities/StationCode" },
+      "description": "Temporary 6-character LAN pairing codes mapped to open pairing rooms."
+    },
+    "/teachers/{emailHash}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Authorized teachers list managed by the Super Admin."
+    },
+    "/moderationConfig/{docId}": {
+      "schema": { "$ref": "#/entities/ModerationConfig" },
+      "description": "Blocked offensive and violent words configuration."
+    },
+    "/moderationAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/ModerationAlert" },
+      "description": "Alerts delivered exclusively to teachers and the Super Admin."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Two-computer messaging rooms requiring teacher approval."
+    },
+    "/rooms/{roomId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Master Gate membership subcollection for rooms."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Ephemeral real-time messages deleted permanently when room closes."
+    },
+    "/rooms/{roomId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/Signal" },
+      "description": "WebRTC signaling documents for direct local DataChannel setup."
+    }
+  }
+}

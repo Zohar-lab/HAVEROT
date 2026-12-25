@@ -1,0 +1,267 @@
+import type { SymbolToken } from '../types';
+
+export interface SymbolItem {
+  word: string;
+  /** Compact fallback emoji stored in Firestore `tokens[].emoji` for backwards compatibility */
+  emoji: string;
+  /** Modern vector pictogram identifier rendered via <AacPictogram /> */
+  iconId: string;
+}
+
+export interface SymbolFamily {
+  id: string;
+  label: string;
+  /** Modified Fitzgerald Key grammatical role descriptor */
+  roleNote: string;
+  iconKey:
+    | 'smile'
+    | 'heart'
+    | 'zap'
+    | 'school'
+    | 'help'
+    | 'link'
+    | 'utensils'
+    | 'users';
+  /** Balanced, sensory-friendly muted pastel Fitzgerald palette */
+  cardClass: string;
+  iconTintClass: string;
+  tabActiveClass: string;
+  tabDotColor: string;
+  chipClass: string;
+  symbols: SymbolItem[];
+}
+
+/**
+ * Organized using the Modified Fitzgerald Key with sensory-friendly muted tints:
+ * - Sky Blue: Feelings / Descriptors
+ * - Soft Rose: Needs & Requests
+ * - Sage Green: Verbs / Actions
+ * - Gentle Apricot: School & Food Nouns
+ * - Soft Lavender: Questions & Connectors
+ * - Warm Yellow: People & Pronouns
+ */
+export const SYMBOL_FAMILIES: SymbolFamily[] = [
+  {
+    id: 'feelings',
+    label: 'רגשות',
+    roleNote: 'תיאורים',
+    iconKey: 'smile',
+    cardClass: 'bg-[#F0F7FC] border-[#CFE3F3] hover:border-[#7CB4DF] text-[#173D5C]',
+    iconTintClass: 'text-[#2571AD]',
+    tabActiveClass: 'bg-[#2571AD] border-[#2571AD] text-white shadow-sm',
+    tabDotColor: 'bg-[#2571AD]',
+    chipClass: 'bg-[#F0F7FC] border-[#CFE3F3] text-[#173D5C]',
+    symbols: [
+      { word: 'שמח', emoji: '😊', iconId: 'face_happy' },
+      { word: 'עצוב', emoji: '😢', iconId: 'face_sad' },
+      { word: 'כועס', emoji: '😠', iconId: 'face_angry' },
+      { word: 'עייף', emoji: '🥱', iconId: 'face_tired' },
+      { word: 'מפחד', emoji: '😨', iconId: 'face_scared' },
+      { word: 'מתרגש', emoji: '🤩', iconId: 'face_excited' },
+      { word: 'מבולבל', emoji: '😕', iconId: 'face_confused' },
+      { word: 'רגוע', emoji: '😌', iconId: 'face_calm' },
+    ],
+  },
+  {
+    id: 'actions',
+    label: 'פעולות',
+    roleNote: 'פעלים',
+    iconKey: 'zap',
+    cardClass: 'bg-[#EFF8F3] border-[#C5E4D3] hover:border-[#6FC096] text-[#18442D]',
+    iconTintClass: 'text-[#2B8255]',
+    tabActiveClass: 'bg-[#2B8255] border-[#2B8255] text-white shadow-sm',
+    tabDotColor: 'bg-[#2B8255]',
+    chipClass: 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D]',
+    symbols: [
+      { word: 'רוצה', emoji: '👉', iconId: 'want' },
+      { word: 'לא רוצה', emoji: '🙅', iconId: 'dont_want' },
+      { word: 'לשחק', emoji: '🎲', iconId: 'play' },
+      { word: 'לקרוא', emoji: '📖', iconId: 'read' },
+      { word: 'לכתוב', emoji: '✏️', iconId: 'write' },
+      { word: 'לשמוע', emoji: '👂', iconId: 'listen' },
+      { word: 'ללכת', emoji: '🚶', iconId: 'walk' },
+      { word: 'לסיים', emoji: '✅', iconId: 'finish' },
+    ],
+  },
+  {
+    id: 'needs',
+    label: 'צרכים',
+    roleNote: 'בקשות',
+    iconKey: 'heart',
+    cardClass: 'bg-[#FDF2F4] border-[#F2CFD7] hover:border-[#DC8FA0] text-[#5C1F2F]',
+    iconTintClass: 'text-[#B3435E]',
+    tabActiveClass: 'bg-[#B3435E] border-[#B3435E] text-white shadow-sm',
+    tabDotColor: 'bg-[#B3435E]',
+    chipClass: 'bg-[#FDF2F4] border-[#F2CFD7] text-[#5C1F2F]',
+    symbols: [
+      { word: 'עזרה', emoji: '🙋', iconId: 'help_hand' },
+      { word: 'הפסקה', emoji: '⏸️', iconId: 'pause' },
+      { word: 'שירותים', emoji: '🚻', iconId: 'restroom' },
+      { word: 'מים', emoji: '💧', iconId: 'water' },
+      { word: 'אוכל', emoji: '🍎', iconId: 'apple' },
+      { word: 'שקט', emoji: '🤫', iconId: 'quiet' },
+      { word: 'חיבוק', emoji: '🤗', iconId: 'hug' },
+      { word: 'די', emoji: '✋', iconId: 'stop' },
+    ],
+  },
+  {
+    id: 'school',
+    label: 'בית ספר',
+    roleNote: 'שמות עצם',
+    iconKey: 'school',
+    cardClass: 'bg-[#FEF5EE] border-[#F4D6BE] hover:border-[#E2A578] text-[#5E2F12]',
+    iconTintClass: 'text-[#C05E22]',
+    tabActiveClass: 'bg-[#C05E22] border-[#C05E22] text-white shadow-sm',
+    tabDotColor: 'bg-[#C05E22]',
+    chipClass: 'bg-[#FEF5EE] border-[#F4D6BE] text-[#5E2F12]',
+    symbols: [
+      { word: 'מורה', emoji: '👩‍🏫', iconId: 'teacher' },
+      { word: 'כיתה', emoji: '🏫', iconId: 'classroom' },
+      { word: 'מחברת', emoji: '📓', iconId: 'notebook' },
+      { word: 'עיפרון', emoji: '✏️', iconId: 'write' },
+      { word: 'מחשב', emoji: '💻', iconId: 'computer' },
+      { word: 'משימה', emoji: '📝', iconId: 'task' },
+      { word: 'קשה לי', emoji: '😓', iconId: 'hard' },
+      { word: 'הבנתי', emoji: '💡', iconId: 'understood' },
+    ],
+  },
+  {
+    id: 'questions',
+    label: 'שאלות',
+    roleNote: 'מילות שאלה',
+    iconKey: 'help',
+    cardClass: 'bg-[#F5F1FC] border-[#DDD2F2] hover:border-[#A992DF] text-[#3B266B]',
+    iconTintClass: 'text-[#6847B0]',
+    tabActiveClass: 'bg-[#6847B0] border-[#6847B0] text-white shadow-sm',
+    tabDotColor: 'bg-[#6847B0]',
+    chipClass: 'bg-[#F5F1FC] border-[#DDD2F2] text-[#3B266B]',
+    symbols: [
+      { word: 'מה', emoji: '❓', iconId: 'what' },
+      { word: 'מי', emoji: '👤', iconId: 'who' },
+      { word: 'איפה', emoji: '📍', iconId: 'where' },
+      { word: 'מתי', emoji: '⏰', iconId: 'when' },
+      { word: 'למה', emoji: '🤔', iconId: 'why' },
+      { word: 'אפשר', emoji: '🙏', iconId: 'please' },
+      { word: 'כן', emoji: '👍', iconId: 'yes' },
+      { word: 'לא', emoji: '👎', iconId: 'no' },
+    ],
+  },
+  {
+    id: 'connectors',
+    label: 'קישור',
+    roleNote: 'מילות ליבה',
+    iconKey: 'link',
+    cardClass: 'bg-[#EEF8F7] border-[#C1E2DE] hover:border-[#6FBAB1] text-[#174642]',
+    iconTintClass: 'text-[#1F7A70]',
+    tabActiveClass: 'bg-[#1F7A70] border-[#1F7A70] text-white shadow-sm',
+    tabDotColor: 'bg-[#1F7A70]',
+    chipClass: 'bg-[#EEF8F7] border-[#C1E2DE] text-[#174642]',
+    symbols: [
+      { word: 'אני', emoji: '🙋‍♂️', iconId: 'point_self' },
+      { word: 'אתה', emoji: '🫵', iconId: 'point_you' },
+      { word: 'את', emoji: '🫵', iconId: 'point_you_f' },
+      { word: 'וגם', emoji: '➕', iconId: 'and' },
+      { word: 'אבל', emoji: '🔀', iconId: 'but' },
+      { word: 'עכשיו', emoji: '⚡', iconId: 'now' },
+      { word: 'אחר כך', emoji: '⏭️', iconId: 'later' },
+      { word: 'עוד', emoji: '🔁', iconId: 'more' },
+    ],
+  },
+  {
+    id: 'food',
+    label: 'אוכל',
+    roleNote: 'שתייה וחפצים',
+    iconKey: 'utensils',
+    cardClass: 'bg-[#FEF7EC] border-[#F3DCBA] hover:border-[#DFB170] text-[#5C3D12]',
+    iconTintClass: 'text-[#B5741A]',
+    tabActiveClass: 'bg-[#B5741A] border-[#B5741A] text-white shadow-sm',
+    tabDotColor: 'bg-[#B5741A]',
+    chipClass: 'bg-[#FEF7EC] border-[#F3DCBA] text-[#5C3D12]',
+    symbols: [
+      { word: 'כריך', emoji: '🥪', iconId: 'sandwich' },
+      { word: 'פרי', emoji: '🍌', iconId: 'fruit' },
+      { word: 'חטיף', emoji: '🥨', iconId: 'snack' },
+      { word: 'חלב', emoji: '🥛', iconId: 'milk' },
+      { word: 'מיץ', emoji: '🧃', iconId: 'juice' },
+      { word: 'רעב', emoji: '🍽️', iconId: 'hungry' },
+      { word: 'צמא', emoji: '🥤', iconId: 'thirsty' },
+      { word: 'טעים', emoji: '😋', iconId: 'tasty' },
+    ],
+  },
+  {
+    id: 'people',
+    label: 'אנשים',
+    roleNote: 'דמויות וחברה',
+    iconKey: 'users',
+    cardClass: 'bg-[#FEFAEB] border-[#F0E1AE] hover:border-[#D9BD62] text-[#55420E]',
+    iconTintClass: 'text-[#A07A12]',
+    tabActiveClass: 'bg-[#A07A12] border-[#A07A12] text-white shadow-sm',
+    tabDotColor: 'bg-[#A07A12]',
+    chipClass: 'bg-[#FEFAEB] border-[#F0E1AE] text-[#55420E]',
+    symbols: [
+      { word: 'חבר', emoji: '🤝', iconId: 'friend' },
+      { word: 'חברה', emoji: '👯‍♀️', iconId: 'friend_f' },
+      { word: 'אמא', emoji: '👩', iconId: 'person_mom' },
+      { word: 'אבא', emoji: '👨', iconId: 'person_dad' },
+      { word: 'יועצת', emoji: '💬', iconId: 'counselor' },
+      { word: 'סייעת', emoji: '🩺', iconId: 'assistant' },
+      { word: 'שלום', emoji: '👋', iconId: 'gesture_wave' },
+      { word: 'תודה', emoji: '💖', iconId: 'please' },
+    ],
+  },
+];
+
+export const WORD_TO_EMOJI = new Map<string, string>();
+export const WORD_TO_ICON = new Map<string, string>();
+export const WORD_TO_CHIP_STYLE = new Map<string, { chipClass: string; iconTintClass: string }>();
+
+for (const family of SYMBOL_FAMILIES) {
+  for (const symbol of family.symbols) {
+    WORD_TO_EMOJI.set(symbol.word, symbol.emoji);
+    WORD_TO_ICON.set(symbol.word, symbol.iconId);
+    WORD_TO_CHIP_STYLE.set(symbol.word, {
+      chipClass: family.chipClass,
+      iconTintClass: family.iconTintClass,
+    });
+  }
+}
+
+/**
+ * Anchor Row of high-frequency Hebrew core vocabulary words (always one click away)
+ */
+export const CORE_QUICK_WORDS: SymbolItem[] = [
+  { word: 'שלום', emoji: '👋', iconId: 'gesture_wave' },
+  { word: 'אני', emoji: '🙋‍♂️', iconId: 'point_self' },
+  { word: 'רוצה', emoji: '👉', iconId: 'want' },
+  { word: 'עזרה', emoji: '🙋', iconId: 'help_hand' },
+  { word: 'כן', emoji: '👍', iconId: 'yes' },
+  { word: 'לא', emoji: '👎', iconId: 'no' },
+  { word: 'תודה', emoji: '💖', iconId: 'please' },
+];
+
+export function textToTokens(text: string): SymbolToken[] {
+  return text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => ({
+      word,
+      emoji: WORD_TO_EMOJI.get(word) || '💬',
+    }));
+}
+
+export function resolveIconId(word: string): string {
+  return WORD_TO_ICON.get(word.trim()) || 'default';
+}
+
+export function resolveChipStyle(word: string): {
+  chipClass: string;
+  iconTintClass: string;
+} {
+  return (
+    WORD_TO_CHIP_STYLE.get(word.trim()) || {
+      chipClass: 'bg-slate-50 border-slate-200 text-slate-800',
+      iconTintClass: 'text-slate-500',
+    }
+  );
+}

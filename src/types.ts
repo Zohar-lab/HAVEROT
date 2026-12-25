@@ -1,0 +1,135 @@
+import type { Timestamp } from 'firebase/firestore';
+import type { AllowedDomain } from './lib/validation';
+
+export type UserRole = 'super_admin' | 'teacher' | 'student';
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  orgHandle: string;
+  domain: AllowedDomain;
+  stationLabel: string;
+  role: UserRole;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface EmailDirectoryEntry {
+  uid: string;
+  displayName: string;
+  orgHandle: string;
+  domain: AllowedDomain;
+  stationLabel: string;
+  updatedAt?: Timestamp | null;
+}
+
+export interface StationCodeDoc {
+  code: string;
+  uid: string;
+  displayName: string;
+  orgHandle: string;
+  domain: AllowedDomain;
+  stationLabel: string;
+  roomId: string;
+  createdAt?: Timestamp | null;
+}
+
+export interface TeacherDoc {
+  emailHash: string;
+  email: string;
+  displayName: string;
+  role: 'teacher';
+  addedBy: string;
+  createdAt?: Timestamp | null;
+}
+
+export interface ModerationConfigDoc {
+  words: string[];
+  blockSending: boolean;
+  updatedBy: string;
+  updatedAt?: Timestamp | null;
+}
+
+export interface ModerationAlertDoc {
+  id: string;
+  roomId: string;
+  roomTitle: string;
+  senderId: string;
+  senderName: string;
+  senderHandle: string;
+  matchedWords: string[];
+  excerpt: string;
+  status: 'new' | 'handled';
+  blocked: boolean;
+  createdAt?: Timestamp | null;
+  handledBy: string;
+  handledAt?: Timestamp | null;
+}
+
+export type RoomType = 'direct' | 'lan_pair';
+export type RoomStatus = 'pending_approval' | 'waiting' | 'active' | 'closed' | 'archived';
+
+export interface RoomDoc {
+  roomId: string;
+  type: RoomType;
+  title: string;
+  createdBy: string;
+  participantIds: string[];
+  lastMessageText: string;
+  lastMessageSenderId: string;
+  status: RoomStatus;
+  stationCode: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+  lastMessageAt?: Timestamp | null;
+}
+
+export interface RoomMemberDoc {
+  uid: string;
+  displayName: string;
+  orgHandle: string;
+  domain: AllowedDomain;
+  stationLabel: string;
+  role: 'owner' | 'peer';
+  joinedAt?: Timestamp | null;
+  lastReadAt?: Timestamp | null;
+}
+
+export type DeliveryMode = 'cloud' | 'lan_p2p';
+
+export interface SymbolToken {
+  word: string;
+  emoji: string;
+}
+
+export interface MessageDoc {
+  id: string;
+  roomId: string;
+  senderId: string;
+  senderName: string;
+  senderHandle: string;
+  text: string;
+  deliveryMode: DeliveryMode;
+  tokens?: SymbolToken[];
+  createdAt?: Timestamp | null;
+}
+
+export type SignalKind = 'offer' | 'answer' | 'candidate' | 'hangup';
+
+export interface SignalDoc {
+  id: string;
+  roomId: string;
+  senderId: string;
+  targetId: string;
+  kind: SignalKind;
+  payload: string;
+  createdAt?: Timestamp | null;
+}
+
+export type P2PStatus = 'idle' | 'connecting' | 'connected' | 'unavailable';
+
+export interface P2PDirectPacket {
+  type: 'ping' | 'pong' | 'typing' | 'message_hint';
+  ts: number;
+  messageId?: string;
+}

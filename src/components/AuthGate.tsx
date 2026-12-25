@@ -1,0 +1,285 @@
+import { ArrowLeft, LogOut, MessageSquare, ShieldCheck, Volume2, Wifi } from 'lucide-react';
+import { AacPictogram } from './AacPictogram';
+
+interface AuthGateProps {
+  mode: 'signin' | 'denied';
+  deniedEmail?: string | null;
+  authBusy: boolean;
+  authError: string | null;
+  onSignIn: () => void;
+  onSignOut: () => void;
+}
+
+const PREVIEW_SYMBOLS = [
+  {
+    iconId: 'gesture_wave',
+    word: 'שלום',
+    card: 'bg-[#FEFAEB] border-[#F0E1AE] text-[#55420E]',
+    icon: 'text-[#A07A12]',
+  },
+  {
+    iconId: 'face_happy',
+    word: 'שמח',
+    card: 'bg-[#F0F7FC] border-[#CFE3F3] text-[#173D5C]',
+    icon: 'text-[#2571AD]',
+  },
+  {
+    iconId: 'play',
+    word: 'לשחק',
+    card: 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D]',
+    icon: 'text-[#2B8255]',
+  },
+  {
+    iconId: 'help_hand',
+    word: 'עזרה',
+    card: 'bg-[#FDF2F4] border-[#F2CFD7] text-[#5C1F2F]',
+    icon: 'text-[#B3435E]',
+  },
+  {
+    iconId: 'understood',
+    word: 'הבנתי',
+    card: 'bg-[#FEF5EE] border-[#F4D6BE] text-[#5E2F12]',
+    icon: 'text-[#C05E22]',
+  },
+  {
+    iconId: 'what',
+    word: 'מה',
+    card: 'bg-[#F5F1FC] border-[#DDD2F2] text-[#3B266B]',
+    icon: 'text-[#6847B0]',
+  },
+];
+
+export function AuthGate({
+  mode,
+  deniedEmail,
+  authBusy,
+  authError,
+  onSignIn,
+  onSignOut,
+}: AuthGateProps) {
+  return (
+    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col">
+      {/* Clean modern top bar */}
+      <header className="bg-white border-b border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+          <div className="flex items-center gap-2.5">
+            <div
+              className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <MessageSquare className="w-[18px] h-[18px]" strokeWidth={2.2} />
+            </div>
+            <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap font-[var(--font-display)]">
+              שיח סמלים
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={mode === 'denied' ? onSignOut : onSignIn}
+            disabled={authBusy}
+            className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {mode === 'denied' ? 'החלף חשבון' : 'כניסה למערכת'}
+          </button>
+        </div>
+      </header>
+
+      {/* Balanced 2-column modern gateway */}
+      <main className="flex-1 flex items-center px-6 py-12 lg:py-20">
+        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
+          <div className="lg:col-span-6 flex flex-col justify-center">
+            {mode === 'denied' ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+                <div className="text-xs font-semibold text-rose-700 mb-2">
+                  גישה מוגבלת לחשבונות הארגון
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight mb-3">
+                  נבחרה כתובת שאינה ארגונית
+                </h1>
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-6">
+                  התחברתם באמצעות{' '}
+                  <span className="font-mono text-slate-900 inline-block" dir="ltr">
+                    {deniedEmail || 'חשבון לא מזוהה'}
+                  </span>
+                  . הכניסה מותרת לחשבונות{' '}
+                  <span className="font-mono text-slate-900 inline-block" dir="ltr">
+                    @edu-haifa.org
+                  </span>{' '}
+                  או{' '}
+                  <span className="font-mono text-slate-900 inline-block" dir="ltr">
+                    @edu-haifa.org.il
+                  </span>{' '}
+                  בלבד.
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    disabled={authBusy}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                  >
+                    בחר חשבון Google ארגוני
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSignOut}
+                    disabled={authBusy}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    התנתק
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="text-sm font-semibold text-blue-600 mb-3">
+                  תקשורת חזותית בסמלים וטקסט · קשר חיפה
+                </p>
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 leading-[1.15] tracking-tight mb-5">
+                  שיחה ברורה ומאוזנת בין שני מחשבים בכיתה
+                </h1>
+                <p className="text-base text-slate-600 leading-relaxed mb-8 max-w-xl">
+                  מערכת סמלים עדכנית ומאוזנת לפי מפתח הצבעים התקני לתקשורת תומכת (AAC), עם הקראה
+                  בעברית וחיבור מאובטח באמצעות חשבון ה-Google הארגוני.
+                </p>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-8">
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    disabled={authBusy}
+                    className="inline-flex items-center justify-center gap-3 px-6 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm sm:text-base font-semibold rounded-xl transition-colors cursor-pointer"
+                  >
+                    <GoogleGMark />
+                    {authBusy ? 'מתחבר לחשבון Google...' : 'כניסה עם חשבון Google ארגוני'}
+                  </button>
+                </div>
+
+                {authError && (
+                  <p role="alert" className="text-sm font-medium text-rose-700 mb-6">
+                    {authError}
+                  </p>
+                )}
+
+                <div className="pt-6 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm">
+                  <div className="space-y-1">
+                    <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                      <Volume2 className="w-4 h-4 text-[#2B8255]" />
+                      הקראה קולית
+                    </div>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      הקראה ברורה בעברית לכל סמל, צירוף מילים והודעה.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                      <Wifi className="w-4 h-4 text-[#2571AD]" />
+                      רשת מקומית
+                    </div>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      צימוד פשוט בקוד חדר קצר או קישור שיתוף.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-[#6847B0]" />
+                      פרטיות ארגונית
+                    </div>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      זיהוי בלעדי לכתובות edu-haifa.org על ה-Firebase שלך.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Calm Balanced Vector Symbol Preview */}
+          <div className="lg:col-span-6 flex items-stretch">
+            <div className="w-full bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-6 sm:p-8 flex flex-col justify-between gap-6">
+              <div className="flex items-center justify-between text-xs text-slate-500 pb-4 border-b border-slate-100">
+                <span className="font-medium">דוגמת לוח סמלים מאוזן</span>
+                <span>מפתח צבעים · 8 קטגוריות</span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                {PREVIEW_SYMBOLS.map((sym) => (
+                  <div
+                    key={sym.word}
+                    className={`${sym.card} border rounded-2xl p-4 flex flex-col items-center justify-center gap-2.5`}
+                  >
+                    <span
+                      className={`w-11 h-11 rounded-xl bg-white/80 flex items-center justify-center ${sym.icon}`}
+                      aria-hidden="true"
+                    >
+                      <AacPictogram iconId={sym.iconId} className="w-7 h-7" />
+                    </span>
+                    <span className="text-sm font-semibold">{sym.word}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-2.5 pt-4 border-t border-slate-100">
+                <div className="flex justify-start">
+                  <div className="bg-[#FAFBFD] border border-slate-200 rounded-2xl px-3.5 py-2 inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-800">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FEFAEB] border border-[#F0E1AE] text-[#55420E] font-semibold">
+                      <AacPictogram iconId="gesture_wave" className="w-3.5 h-3.5 text-[#A07A12]" />
+                      שלום
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#EFF8F3] border border-[#C5E4D3] text-[#18442D] font-semibold">
+                      <AacPictogram iconId="play" className="w-3.5 h-3.5 text-[#2B8255]" />
+                      לשחק
+                    </span>
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <div className="bg-[#FAFBFD] border border-blue-200/80 rounded-2xl px-3.5 py-2 inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-800">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F5F1FC] border border-[#DDD2F2] text-[#3B266B] font-semibold">
+                      <AacPictogram iconId="yes" className="w-3.5 h-3.5 text-[#6847B0]" />
+                      כן
+                    </span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F0F7FC] border border-[#CFE3F3] text-[#173D5C] font-semibold">
+                      <AacPictogram iconId="face_happy" className="w-3.5 h-3.5 text-[#2571AD]" />
+                      שמח
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function GoogleGMark() {
+  return (
+    <span
+      className="w-5 h-5 rounded-md bg-white flex items-center justify-center shrink-0"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5">
+        <path
+          fill="#4285F4"
+          d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83z"
+        />
+        <path
+          fill="#34A853"
+          d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.44 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.3v3.09A12 12 0 0 0 12 24z"
+        />
+        <path
+          fill="#FBBC05"
+          d="M5.3 14.32a7.2 7.2 0 0 1 0-4.64V6.59H1.3a12 12 0 0 0 0 10.82l4-3.09z"
+        />
+        <path
+          fill="#EA4335"
+          d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44A11.96 11.96 0 0 0 12 0 12 12 0 0 0 1.3 6.59l4 3.09c.94-2.83 3.58-4.93 6.7-4.93z"
+        />
+      </svg>
+    </span>
+  );
+}

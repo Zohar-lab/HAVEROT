@@ -1,0 +1,1528 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+} from 'firebase/firestore';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  Delete,
+  Info,
+  Link2,
+  Lock,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Monitor,
+  Pencil,
+  Plus,
+  Search,
+  Send,
+  Shield,
+  Trash2,
+  Volume2,
+  VolumeX,
+  Wifi,
+  X,
+} from 'lucide-react';
+import {
+  resolveChipStyle,
+  resolveIconId,
+  textToTokens,
+  WORD_TO_EMOJI,
+} from '../data/symbols';
+import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
+import { useLanPeer } from '../hooks/useLanPeer';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  buildSafeExcerpt,
+  DEFAULT_BLOCKED_WORDS,
+  findBlockedMatches,
+} from '../lib/moderation';
+import {
+  approveRoom,
+  closeAndWipeRoom,
+  createModerationAlert,
+  deleteRoomMessage,
+  isStaffRole,
+  markMemberRead,
+  sendRoomMessage,
+  updateUserStationLabel,
+} from '../lib/workspaceService';
+import { formatOrgAddress, LIMITS, sanitizeStationCode } from '../lib/validation';
+import type {
+  MessageDoc,
+  ModerationAlertDoc,
+  ModerationConfigDoc,
+  P2PDirectPacket,
+  RoomDoc,
+  RoomMemberDoc,
+  SymbolToken,
+  UserProfile,
+} from '../types';
+import { AacPictogram } from './AacPictogram';
+import { AdminPanelModal } from './AdminPanelModal';
+import { NewConversationModal } from './NewConversationModal';
+import { RoomInfoDrawer } from './RoomInfoDrawer';
+import { SymbolBoard } from './SymbolBoard';
+
+interface WorkspaceShellProps {
+  me: UserProfile;
+  userEmail: string;
+  onProfileUpdated: (profile: UserProfile) => void;
+  onSignOut: () => void;
+}
+
+type RoomFilter = 'all' | 'lan_pair' | 'direct';
+
+function formatTime(ts?: { toDate: () => Date } | null): string {
+  if (!ts) return '';
+  try {
+    return new Intl.DateTimeFormat('he-IL', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(ts.toDate());
+  } catch {
+    return '';
+  }
+}
+
+export function WorkspaceShell({
+  me,
+  userEmail,
+  onProfileUpdated,
+  onSignOut,
+}: WorkspaceShellProps) {
+  const isStaff = isStaffRole(me.role);
+  const [rooms, setRooms] = useState<RoomDoc[]>([]);
+  const [staffRooms, setStaffRooms] = useState<RoomDoc[]>([]);
+  const [alerts, setAlerts] = useState<ModerationAlertDoc[]>([]);
+  const [moderationWords, setModerationWords] = useState<string[]>(DEFAULT_BLOCKED_WORDS);
+  const [blockSending, setBlockSending] = useState(true);
+  const [hasCustomModConfig, setHasCustomModConfig] = useState(false);
+
+  const [roomsLoading, setRoomsLoading] = useState(true);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [roomFilter, setRoomFilter] = useState<RoomFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [members, setMembers] = useState<RoomMemberDoc[]>([]);
+  const [messages, setMessages] = useState<MessageDoc[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+
+  const [composerTokens, setComposerTokens] = useState<SymbolToken[]>([]);
+  const [manualText, setManualText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [peerTyping, setPeerTyping] = useState(false);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalInitialTab, setModalInitialTab] = useState<'email' | 'code'>('code');
+  const [modalInitialCode, setModalInitialCode] = useState('');
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<
+    'approvals' | 'alerts' | 'words' | 'teachers'
+  >('approvals');
+  const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
+  const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
+
+  const [editingStation, setEditingStation] = useState(false);
+  const [stationDraft, setStationDraft] = useState(me.stationLabel);
+  const [stationSaving, setStationSaving] = useState(false);
+  const [copiedWaitCode, setCopiedWaitCode] = useState(false);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const typingTimerRef = useRef<number | null>(null);
+  const lastTypingSentRef = useRef<number>(0);
+  const initialAlertsLoadedRef = useRef(false);
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+
+  const { speechEnabled, toggleSpeech, speak } = useHebrewSpeech();
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const code = sanitizeStationCode(params.get('code') || '');
+      if (code.length === LIMITS.STATION_CODE_LENGTH) {
+        setModalInitialTab('code');
+        setModalInitialCode(code);
+        setModalOpen(true);
+      }
+    } catch {
+      // Ignore URL parse error in restricted contexts
+    }
+  }, []);
+
+  const allManagedRooms = useMemo(() => {
+    const map = new Map<string, RoomDoc>();
+    for (const r of rooms) map.set(r.roomId, r);
+    if (isStaff) {
+      for (const r of staffRooms) map.set(r.roomId, r);
+    }
+    const merged = Array.from(map.values());
+    merged.sort((a, b) => {
+      const ta = a.updatedAt?.toMillis?.() ?? a.createdAt?.toMillis?.() ?? 0;
+      const tb = b.updatedAt?.toMillis?.() ?? b.createdAt?.toMillis?.() ?? 0;
+      return tb - ta;
+    });
+    return merged;
+  }, [isStaff, rooms, staffRooms]);
+
+  const activeRoom = useMemo(
+    () =>
+      rooms.find((r) => r.roomId === activeRoomId) ||
+      (isStaff ? staffRooms.find((r) => r.roomId === activeRoomId) : undefined) ||
+      null,
+    [isStaff, rooms, staffRooms, activeRoomId],
+  );
+
+  const pendingRoomsCount = useMemo(
+    () => (isStaff ? allManagedRooms.filter((r) => r.status === 'pending_approval').length : 0),
+    [isStaff, allManagedRooms],
+  );
+
+  const newAlertsCount = useMemo(
+    () => (isStaff ? alerts.filter((a) => a.status === 'new').length : 0),
+    [isStaff, alerts],
+  );
+
+  const staffBadgeCount = pendingRoomsCount + newAlertsCount;
+
+  const isRoomClosed =
+    activeRoom?.status === 'closed' || activeRoom?.status === 'archived';
+  const isRoomPending = activeRoom?.status === 'pending_approval';
+  const canSendInRoom = Boolean(activeRoom && activeRoom.status === 'active');
+
+  const peerMember = useMemo(
+    () => members.find((m) => m.uid !== me.uid) || null,
+    [members, me.uid],
+  );
+
+  const peerUid = useMemo(() => {
+    if (!activeRoom) return null;
+    return activeRoom.participantIds.find((id) => id !== me.uid) || null;
+  }, [activeRoom, me.uid]);
+
+  const handleDirectPacket = useCallback((packet: P2PDirectPacket) => {
+    if (packet.type === 'typing') {
+      setPeerTyping(true);
+      if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = window.setTimeout(() => setPeerTyping(false), 2600);
+    }
+  }, []);
+
+  const {
+    status: p2pStatus,
+    iceState,
+    latencyMs,
+    connect: connectLan,
+    disconnect: disconnectLan,
+    sendPing,
+    sendPacket,
+  } = useLanPeer({
+    roomId: activeRoom?.status === 'active' ? activeRoom.roomId : null,
+    myUid: me.uid,
+    peerUid,
+    authReady: true,
+    onDirectPacket: handleDirectPacket,
+  });
+
+  useEffect(() => {
+    setRoomsLoading(true);
+    const roomsQuery = query(
+      collection(db, 'rooms'),
+      where('participantIds', 'array-contains', me.uid),
+      limit(50),
+    );
+    const unsubscribe = onSnapshot(
+      roomsQuery,
+      (snapshot) => {
+        const list: RoomDoc[] = snapshot.docs.map((d) => d.data() as RoomDoc);
+        list.sort((a, b) => {
+          const ta = a.lastMessageAt?.toMillis?.() ?? a.updatedAt?.toMillis?.() ?? 0;
+          const tb = b.lastMessageAt?.toMillis?.() ?? b.updatedAt?.toMillis?.() ?? 0;
+          return tb - ta;
+        });
+        setRooms(list);
+        setRoomsLoading(false);
+        setActiveRoomId((prev) => {
+          if (prev && list.some((r) => r.roomId === prev)) return prev;
+          return list[0]?.roomId ?? null;
+        });
+      },
+      (error) => {
+        setRoomsLoading(false);
+        handleFirestoreError(error, OperationType.LIST, 'rooms');
+      },
+    );
+    return unsubscribe;
+  }, [me.uid]);
+
+  // Subscribe to moderation word list configuration (all org users read it)
+  useEffect(() => {
+    const configRef = doc(db, 'moderationConfig', 'words');
+    const unsubscribe = onSnapshot(
+      configRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data() as ModerationConfigDoc;
+          setModerationWords(Array.isArray(data.words) ? data.words : []);
+          setBlockSending(data.blockSending !== false);
+          setHasCustomModConfig(true);
+        } else {
+          setModerationWords(DEFAULT_BLOCKED_WORDS);
+          setBlockSending(true);
+          setHasCustomModConfig(false);
+        }
+      },
+      () => {
+        // Keep safe defaults if config cannot be read transiently
+      },
+    );
+    return unsubscribe;
+  }, []);
+
+  // Staff-only live subscription for all rooms (approval queue & monitoring)
+  useEffect(() => {
+    if (!isStaff) {
+      setStaffRooms([]);
+      return;
+    }
+    const q = query(collection(db, 'rooms'), limit(100));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        setStaffRooms(snapshot.docs.map((d) => d.data() as RoomDoc));
+      },
+      () => {
+        // Non-fatal fallback
+      },
+    );
+    return unsubscribe;
+  }, [isStaff]);
+
+  // Staff-only live subscription for offensive/violent language alerts
+  useEffect(() => {
+    if (!isStaff) {
+      setAlerts([]);
+      initialAlertsLoadedRef.current = false;
+      seenAlertIdsRef.current.clear();
+      return;
+    }
+    const q = query(collection(db, 'moderationAlerts'), limit(80));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as ModerationAlertDoc);
+        list.sort((a, b) => {
+          const ta = a.createdAt?.toMillis?.() ?? 0;
+          const tb = b.createdAt?.toMillis?.() ?? 0;
+          return tb - ta;
+        });
+
+        if (initialAlertsLoadedRef.current) {
+          for (const item of list) {
+            if (item.status === 'new' && !seenAlertIdsRef.current.has(item.id)) {
+              showToast(`התראת מילה פוגענית מ-${item.senderName} (${item.roomTitle})`);
+              break;
+            }
+          }
+        }
+        seenAlertIdsRef.current = new Set(list.map((a) => a.id));
+        initialAlertsLoadedRef.current = true;
+        setAlerts(list);
+      },
+      () => {
+        // Non-fatal fallback
+      },
+    );
+    return unsubscribe;
+  }, [isStaff, showToast]);
+
+  useEffect(() => {
+    setMembers([]);
+    if (!activeRoomId) return;
+    const membersQuery = query(
+      collection(db, 'rooms', activeRoomId, 'members'),
+      limit(4),
+    );
+    const unsubscribe = onSnapshot(
+      membersQuery,
+      (snapshot) => {
+        setMembers(snapshot.docs.map((d) => d.data() as RoomMemberDoc));
+      },
+      () => {
+        // Ignore transient permission errors while switching rooms
+      },
+    );
+    return unsubscribe;
+  }, [activeRoomId]);
+
+  useEffect(() => {
+    setPeerTyping(false);
+    setSendError(null);
+    if (
+      !activeRoomId ||
+      !activeRoom ||
+      activeRoom.status === 'closed' ||
+      activeRoom.status === 'archived' ||
+      activeRoom.status === 'pending_approval'
+    ) {
+      setMessages([]);
+      setMessagesLoading(false);
+      return;
+    }
+
+    setMessagesLoading(true);
+    const messagesQuery = query(
+      collection(db, 'rooms', activeRoomId, 'messages'),
+      orderBy('createdAt', 'asc'),
+      limit(120),
+    );
+    const unsubscribe = onSnapshot(
+      messagesQuery,
+      (snapshot) => {
+        setMessages(snapshot.docs.map((d) => d.data() as MessageDoc));
+        setMessagesLoading(false);
+      },
+      () => {
+        // Room likely just closed and content was wiped; clear local messages cleanly.
+        setMessages([]);
+        setMessagesLoading(false);
+      },
+    );
+    return unsubscribe;
+  }, [activeRoomId, activeRoom?.status]);
+
+  useEffect(() => {
+    if (isRoomClosed && p2pStatus !== 'idle') {
+      void disconnectLan(false);
+    }
+  }, [isRoomClosed, p2pStatus, disconnectLan]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, activeRoomId]);
+
+  useEffect(() => {
+    if (!activeRoomId || !me.uid) return;
+    const mine = members.find((m) => m.uid === me.uid);
+    if (mine) {
+      void markMemberRead(activeRoomId, {
+        ...mine,
+        displayName: me.displayName,
+        orgHandle: me.orgHandle,
+        domain: me.domain,
+        stationLabel: me.stationLabel,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRoomId]);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const filteredRooms = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return rooms.filter((room) => {
+      if (roomFilter !== 'all' && room.type !== roomFilter) return false;
+      if (!q) return true;
+      return (
+        room.title.toLowerCase().includes(q) ||
+        room.lastMessageText.toLowerCase().includes(q) ||
+        room.stationCode.toLowerCase().includes(q)
+      );
+    });
+  }, [rooms, roomFilter, searchQuery]);
+
+  const handleOpenModal = (tab: 'email' | 'code', code = '') => {
+    setModalInitialTab(tab);
+    setModalInitialCode(code);
+    setModalOpen(true);
+  };
+
+  const handleSelectSymbol = useCallback(
+    (token: SymbolToken) => {
+      if (!activeRoom) {
+        handleOpenModal('code');
+        showToast('בחרו או פתחו חדר כדי להתחיל לשלוח סמלים');
+        return;
+      }
+      if (activeRoom.status === 'pending_approval') {
+        showToast('השיחה ממתינה לאישור מורה לפני פתיחה');
+        return;
+      }
+      if (activeRoom.status === 'closed' || activeRoom.status === 'archived') {
+        showToast('השיחה נסגרה ואינה פעילה');
+        return;
+      }
+      if (activeRoom.status !== 'active') {
+        showToast('ממתין להצטרפות המחשב השני');
+        return;
+      }
+      setComposerTokens((prev) => {
+        if (prev.length >= LIMITS.TOKEN_COUNT_MAX) {
+          showToast('ניתן לשלב עד 20 סמלים במשפט אחד');
+          return prev;
+        }
+        return [...prev, token];
+      });
+      speak(token.word);
+      if (p2pStatus === 'connected') {
+        const now = Date.now();
+        if (now - lastTypingSentRef.current > 1200) {
+          lastTypingSentRef.current = now;
+          sendPacket({ type: 'typing', ts: now });
+        }
+      }
+    },
+    [activeRoom, p2pStatus, sendPacket, showToast, speak],
+  );
+
+  const handleUndoToken = () => {
+    setComposerTokens((prev) => prev.slice(0, -1));
+  };
+
+  const handleClearComposer = () => {
+    setComposerTokens([]);
+    setManualText('');
+    setSendError(null);
+  };
+
+  const handleSpeakComposer = () => {
+    const trimmed = manualText.trim();
+    const phrase = composerTokens
+      .map((t) => t.word)
+      .concat(trimmed ? [trimmed] : [])
+      .join(' ');
+    if (!phrase) {
+      showToast('אין משפט להקראה');
+      return;
+    }
+    speak(phrase, true);
+  };
+
+  const submitMessage = async () => {
+    if (!activeRoom || sending || activeRoom.status !== 'active') {
+      if (activeRoom?.status === 'pending_approval') {
+        showToast('לא ניתן לשלוח הודעות לפני אישור מורה');
+      }
+      return;
+    }
+
+    const trimmedManual = manualText.trim();
+    const extraTokens: SymbolToken[] = trimmedManual
+      ? trimmedManual
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((w) => ({
+            word: w.slice(0, LIMITS.TOKEN_WORD_MAX),
+            emoji: WORD_TO_EMOJI.get(w) || '💬',
+          }))
+      : [];
+
+    const combinedTokens = [...composerTokens, ...extraTokens].slice(0, LIMITS.TOKEN_COUNT_MAX);
+    const fullText = composerTokens
+      .map((t) => t.word)
+      .concat(trimmedManual ? [trimmedManual] : [])
+      .join(' ')
+      .trim();
+
+    if (!fullText) {
+      showToast('בחרו סמל או הקלידו מילה לפני השליחה');
+      return;
+    }
+
+    // Check offensive / violent language filter before sending
+    const matchedWords = findBlockedMatches(fullText, moderationWords);
+    if (matchedWords.length > 0) {
+      const excerpt = buildSafeExcerpt(fullText);
+      void createModerationAlert(me, activeRoom, matchedWords, excerpt, blockSending);
+      if (blockSending) {
+        setSendError(
+          'ההודעה לא נשלחה מכיוון שזוהתה בה מילה שאינה מתאימה לשיח בטוח. נשלחה התראה למורה.',
+        );
+        showToast('ההודעה נחסמה ונשלחה התראה למורה');
+        return;
+      }
+    }
+
+    const prevTokens = composerTokens;
+    const prevManual = manualText;
+    setSending(true);
+    setSendError(null);
+    setComposerTokens([]);
+    setManualText('');
+    speak(fullText);
+
+    try {
+      const mode = p2pStatus === 'connected' ? 'lan_p2p' : 'cloud';
+      const id = await sendRoomMessage(activeRoom.roomId, me, fullText, mode, combinedTokens);
+      if (mode === 'lan_p2p') {
+        sendPacket({ type: 'message_hint', ts: Date.now(), messageId: id });
+      }
+    } catch (err) {
+      setComposerTokens(prevTokens);
+      setManualText(prevManual);
+      setSendError(err instanceof Error ? err.message : 'שליחת ההודעה נכשלה.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleComposerSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submitMessage();
+  };
+
+  const handleManualKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void submitMessage();
+    }
+  };
+
+  const handleManualChange = (val: string) => {
+    setManualText(val.slice(0, LIMITS.MESSAGE_TEXT_MAX));
+    if (p2pStatus === 'connected') {
+      const now = Date.now();
+      if (now - lastTypingSentRef.current > 1200) {
+        lastTypingSentRef.current = now;
+        sendPacket({ type: 'typing', ts: now });
+      }
+    }
+  };
+
+  const handleCopyInviteLink = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.search = '';
+      if (activeRoom?.stationCode) {
+        url.searchParams.set('code', activeRoom.stationCode);
+      }
+      await navigator.clipboard.writeText(url.toString());
+      showToast(
+        activeRoom?.stationCode
+          ? `קישור החדר הועתק (${activeRoom.stationCode})`
+          : 'קישור האפליקציה הועתק',
+      );
+    } catch {
+      showToast(activeRoom?.stationCode ? `קוד החדר: ${activeRoom.stationCode}` : 'העתקה נחסמה');
+    }
+  };
+
+  const handleCopyWaitCode = async () => {
+    if (!activeRoom?.stationCode) return;
+    try {
+      await navigator.clipboard.writeText(activeRoom.stationCode);
+      setCopiedWaitCode(true);
+      showToast('קוד החדר הועתק');
+      setTimeout(() => setCopiedWaitCode(false), 1800);
+    } catch {
+      showToast(`קוד החדר: ${activeRoom.stationCode}`);
+    }
+  };
+
+  const handleSaveStationLabel = async () => {
+    setStationSaving(true);
+    try {
+      const updated = await updateUserStationLabel(me, userEmail, stationDraft);
+      onProfileUpdated(updated);
+      setEditingStation(false);
+      showToast('שם העמדה עודכן');
+    } catch {
+      setStationDraft(me.stationLabel);
+      setEditingStation(false);
+    } finally {
+      setStationSaving(false);
+    }
+  };
+
+  const handleDeleteMessage = async (msgId: string) => {
+    if (!activeRoomId) return;
+    await deleteRoomMessage(activeRoomId, msgId);
+  };
+
+  const handleApproveActiveRoom = async () => {
+    if (!activeRoom) return;
+    try {
+      const next = await approveRoom(activeRoom);
+      showToast(next === 'active' ? 'השיחה אושרה ופתוחה כעת' : 'החדר אושר וממתין לחבר');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'לא ניתן היה לאשר את השיחה');
+    }
+  };
+
+  const handleCloseAndWipeActiveRoom = async () => {
+    if (!activeRoom) return;
+    await disconnectLan(true);
+    setMessages([]);
+    setComposerTokens([]);
+    setManualText('');
+    await closeAndWipeRoom(activeRoom);
+    setInfoDrawerOpen(false);
+    showToast('השיחה נסגרה וכל התוכן נמחק לצמיתות');
+  };
+
+  const participantsCount = activeRoom ? activeRoom.participantIds.length : 1;
+
+  return (
+    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col">
+      {/* Sleek Modern Single-Row Header */}
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-slate-200/80">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Start Zone: Menu + Brand */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setRoomsDrawerOpen(true)}
+              aria-label="רשימת חדרים ושיחות"
+              className="w-9 h-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"
+                aria-hidden="true"
+              >
+                <MessageSquare className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              </div>
+              <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap font-[var(--font-display)]">
+                שיח סמלים
+              </span>
+            </div>
+          </div>
+
+          {/* Center subtle connection context (desktop) */}
+          <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap">
+            {isStaff && (
+              <>
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                  {me.role === 'super_admin' ? 'מנהל על' : 'מורה'}
+                </span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <span className="font-mono" dir="ltr">
+              {formatOrgAddress(me.orgHandle, me.domain)}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+              <Wifi
+                className={`w-3.5 h-3.5 ${
+                  p2pStatus === 'connected' ? 'text-emerald-600' : 'text-slate-400'
+                }`}
+              />
+              {p2pStatus === 'connected'
+                ? `רשת מקומית פעילה${latencyMs ? ` (${latencyMs}ms)` : ''}`
+                : isRoomPending
+                  ? 'ממתין לאישור מורה'
+                  : activeRoom?.status === 'waiting'
+                    ? 'ממתין לחבר'
+                    : isRoomClosed
+                      ? 'שיחה סגורה'
+                      : activeRoom
+                        ? 'סנכרון חי פעיל'
+                        : 'מוכן לחיבור'}
+            </span>
+          </div>
+
+          {/* End Zone: Clean Balanced Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminInitialTab(newAlertsCount > 0 ? 'alerts' : 'approvals');
+                  setAdminOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">ניהול ובקרה</span>
+                {staffBadgeCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums">
+                    {staffBadgeCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              aria-pressed={speechEnabled}
+              onClick={() => {
+                toggleSpeech();
+                showToast(!speechEnabled ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כובתה');
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                speechEnabled
+                  ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#e3f3ea]'
+                  : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+              }`}
+            >
+              {speechEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">
+                {speechEnabled ? 'הקראה פעילה' : 'הקראה כבויה'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyInviteLink()}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              העתק קישור
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleOpenModal('code')}
+              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+            >
+              חיבור לחדר
+            </button>
+
+            <button
+              type="button"
+              onClick={onSignOut}
+              title="התנתק"
+              aria-label="התנתק מהמערכת"
+              className="w-8 h-8 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Balanced Workspace Grid */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Conversation & Sentence Builder Column */}
+        <section
+          className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden"
+          aria-label="חלון שיחה"
+        >
+          {/* Calm Conversation Header (replaces loud animated banner) */}
+          <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#F0F7FC] border border-[#CFE3F3] text-[#2571AD] flex items-center justify-center shrink-0">
+                {activeRoom?.type === 'lan_pair' ? (
+                  <Monitor className="w-[18px] h-[18px]" strokeWidth={1.9} />
+                ) : (
+                  <MessageSquare className="w-[18px] h-[18px]" strokeWidth={1.9} />
+                )}
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate leading-tight">
+                  {activeRoom ? peerMember?.displayName || activeRoom.title : 'חדר שיחה'}
+                </h1>
+                <div className="text-xs text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
+                  {activeRoom ? (
+                    <>
+                      <span>{participantsCount > 1 ? `${participantsCount} משתתפים` : 'משתתף 1'}</span>
+                      {activeRoom.stationCode && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono text-slate-700" dir="ltr">
+                            {activeRoom.stationCode}
+                          </span>
+                        </>
+                      )}
+                      {peerTyping && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-blue-600 font-medium">מקליד...</span>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <span>פתחו חדר או התחברו בקוד</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeRoom && activeRoom.status === 'active' && peerUid && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    p2pStatus === 'connected' ? void disconnectLan(true) : void connectLan()
+                  }
+                  disabled={p2pStatus === 'connecting'}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
+                    p2pStatus === 'connected'
+                      ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D]'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {p2pStatus === 'connected'
+                    ? 'נתק LAN'
+                    : p2pStatus === 'connecting'
+                      ? 'מתחבר...'
+                      : 'חבר LAN'}
+                </button>
+              )}
+              {activeRoom && (
+                <button
+                  type="button"
+                  onClick={() => setInfoDrawerOpen(true)}
+                  aria-label="פרטי חיבור"
+                  className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <Info className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Messages Stream */}
+          <div
+            className="workspace-scroll p-4 space-y-3.5 h-[340px] sm:h-[390px] lg:h-[440px] overflow-y-auto bg-[#FAFBFD]"
+            aria-live="polite"
+          >
+            {!activeRoom ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-[#F0F7FC] border border-[#CFE3F3] text-[#2571AD] flex items-center justify-center">
+                  <MessageSquare className="w-6 h-6" strokeWidth={1.8} />
+                </div>
+                <div className="space-y-1 max-w-xs">
+                  <div className="text-base font-bold text-slate-900">מוכנים לשוחח בסמלים</div>
+                  <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                    פתחו חדר חדש, הזינו קוד מהמחשב השני או חפשו תלמיד לפי כתובת Gmail ארגונית.
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenModal('code')}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                  >
+                    חיבור עם קוד חדר
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenModal('email')}
+                    className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                  >
+                    חיפוש לפי Gmail
+                  </button>
+                </div>
+              </div>
+            ) : isRoomPending ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="space-y-1 max-w-xs">
+                  <div className="text-base font-bold text-slate-900">
+                    ממתין לאישור מורה
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    כל שיחה נפתחת רק לאחר אישור מורה. שליחת הודעות והצטרפות ייפתחו מיד לאחר האישור.
+                  </p>
+                </div>
+                {activeRoom.stationCode && (
+                  <div
+                    dir="ltr"
+                    className="text-lg font-mono font-bold tracking-[0.22em] text-slate-700 bg-white border border-slate-200 rounded-xl px-4 py-1.5 tabular-nums"
+                  >
+                    {activeRoom.stationCode}
+                  </div>
+                )}
+                {isStaff && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleApproveActiveRoom()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      אשר שיחה
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCloseAndWipeActiveRoom()}
+                      className="px-4 py-2 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-rose-700 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                    >
+                      דחה ומחק
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : isRoomClosed ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div className="space-y-1 max-w-xs">
+                  <div className="text-base font-bold text-slate-900">
+                    השיחה נסגרה והתוכן נמחק
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                    לשמירה על הפרטיות, כל הודעות השיחה נמחקו לצמיתות ואינן נשמרות במערכת.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleOpenModal('code')}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                >
+                  פתח בקשת שיחה חדשה
+                </button>
+              </div>
+            ) : messagesLoading ? (
+              <div className="space-y-3">
+                <div className="h-16 rounded-2xl bg-slate-100 w-3/4" />
+                <div className="h-16 rounded-2xl bg-slate-100 w-2/3 mr-auto" />
+              </div>
+            ) : activeRoom.status === 'waiting' && messages.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-5 gap-3">
+                <div className="text-xs font-medium text-slate-500">
+                  החדר מאושר — ממתין שהמחשב השני יצטרף
+                </div>
+                <div
+                  dir="ltr"
+                  className="text-3xl sm:text-4xl font-mono font-bold tracking-[0.26em] text-slate-900 bg-white border border-slate-200 rounded-2xl px-6 py-3 tabular-nums"
+                >
+                  {activeRoom.stationCode}
+                </div>
+                <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
+                  העתיקו את הקוד או השתמשו ב&quot;העתק קישור&quot; למעלה לשיתוף עם המחשב השני.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWaitCode()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                >
+                  {copiedWaitCode ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  {copiedWaitCode ? 'הועתק' : 'העתק קוד'}
+                </button>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-2 text-slate-500">
+                <p className="text-sm font-medium text-slate-700">
+                  לחצו על סמלים מהלוח כדי לבנות משפט ולשלוח הודעה ראשונה.
+                </p>
+              </div>
+            ) : (
+              messages.map((msg) => {
+                const isSelf = msg.senderId === me.uid;
+                const tokens =
+                  Array.isArray(msg.tokens) && msg.tokens.length > 0
+                    ? msg.tokens
+                    : textToTokens(msg.text || '');
+
+                return (
+                  <div
+                    key={msg.id}
+                    className={`group flex flex-col ${isSelf ? 'items-start' : 'items-end'}`}
+                  >
+                    <div
+                      className={`max-w-[92%] rounded-2xl px-3.5 py-3 border ${
+                        isSelf
+                          ? 'bg-white border-blue-200/90 text-slate-900 shadow-[0_1px_2px_rgba(37,99,235,0.06)]'
+                          : 'bg-white border-slate-200 text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-4 mb-2 text-[11px] text-slate-500">
+                        <span className="font-semibold text-slate-700">
+                          {msg.senderName || 'משתתף'}
+                        </span>
+                        <span className="font-mono tabular-nums">
+                          {formatTime(msg.createdAt) || 'שולח...'} ·{' '}
+                          {msg.deliveryMode === 'lan_p2p' ? 'ישיר LAN' : 'ענן'}
+                        </span>
+                      </div>
+
+                      {/* Modern Fitzgerald-tinted vector pictogram tokens */}
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {tokens.map((tok, i) => {
+                          const style = resolveChipStyle(tok.word);
+                          return (
+                            <span
+                              key={`${msg.id}-tok-${i}`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs sm:text-sm font-semibold ${style.chipClass}`}
+                            >
+                              <span className={style.iconTintClass}>
+                                <AacPictogram
+                                  iconId={resolveIconId(tok.word)}
+                                  className="w-4 h-4"
+                                />
+                              </span>
+                              <span>{tok.word}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      {/* Clean sentence line + subtle actions */}
+                      <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                        <span className="text-sm font-medium text-slate-800">{msg.text}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => speak(msg.text, true)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer transition-colors"
+                          >
+                            <Volume2 className="w-3 h-3" />
+                            הקרא
+                          </button>
+                          {isSelf && activeRoom.status === 'active' && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteMessage(msg.id)}
+                              aria-label="מחק הודעה"
+                              className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition-all cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Balanced Sentence Builder & Composer */}
+          <form
+            onSubmit={handleComposerSubmit}
+            className="p-4 border-t border-slate-100 bg-white space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">המשפט שלי</span>
+              <button
+                type="button"
+                onClick={handleSpeakComposer}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer transition-colors"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                הקרא משפט
+              </button>
+            </div>
+
+            <div className="min-h-[60px] p-2 rounded-xl bg-slate-50 border border-dashed border-slate-300 flex flex-wrap items-center gap-1.5">
+              {composerTokens.length === 0 ? (
+                <span className="text-xs text-slate-400 px-1.5">
+                  בחרו סמלים מהלוח כדי להרכיב משפט...
+                </span>
+              ) : (
+                composerTokens.map((tok, idx) => {
+                  const style = resolveChipStyle(tok.word);
+                  return (
+                    <button
+                      key={`comp-${idx}-${tok.word}`}
+                      type="button"
+                      title="לחץ להסרה"
+                      onClick={() =>
+                        setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold cursor-pointer transition-colors hover:opacity-85 ${style.chipClass}`}
+                    >
+                      <span className={style.iconTintClass}>
+                        <AacPictogram iconId={resolveIconId(tok.word)} className="w-4 h-4" />
+                      </span>
+                      <span>{tok.word}</span>
+                      <span className="text-[10px] opacity-60">✕</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <input
+              type="text"
+              value={manualText}
+              disabled={!canSendInRoom}
+              onChange={(e) => handleManualChange(e.target.value)}
+              onKeyDown={handleManualKeyDown}
+              maxLength={LIMITS.MESSAGE_TEXT_MAX}
+              placeholder={
+                isRoomPending
+                  ? 'ההקלדה תיפתח לאחר אישור מורה...'
+                  : isRoomClosed
+                    ? 'השיחה סגורה והתוכן נמחק'
+                    : 'או הקלידו מילה / משפט חופשי...'
+              }
+              aria-label="הקלדה ידנית של הודעה"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:bg-slate-50"
+            />
+
+            {sendError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 leading-relaxed"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{sendError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={handleUndoToken}
+                disabled={composerTokens.length === 0}
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Delete className="w-3.5 h-3.5 shrink-0" />
+                מחק אחרון
+              </button>
+              <button
+                type="button"
+                onClick={handleClearComposer}
+                disabled={composerTokens.length === 0 && !manualText}
+                className="py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                נקה הכל
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  !canSendInRoom ||
+                  sending ||
+                  (composerTokens.length === 0 && !manualText.trim())
+                }
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white font-semibold text-xs sm:text-sm cursor-pointer transition-colors whitespace-nowrap"
+              >
+                שלח
+                <Send className="w-3.5 h-3.5 -scale-x-100 shrink-0" />
+              </button>
+            </div>
+
+            <div className="text-[11px] text-slate-400 text-center pt-0.5">
+              השיחה באישור מורה ומוגנת בבקרת שפה · התוכן נמחק לצמיתות עם סגירת השיחה
+            </div>
+          </form>
+        </section>
+
+        {/* Modern Symbol Library Column */}
+        <div className="lg:col-span-7">
+          <SymbolBoard
+            onSelectSymbol={handleSelectSymbol}
+            onSelectFamily={(label) => speak(label)}
+            disabled={!canSendInRoom}
+          />
+        </div>
+      </main>
+
+      {/* Rooms Drawer */}
+      {roomsDrawerOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-[1px] flex"
+          onClick={() => setRoomsDrawerOpen(false)}
+        >
+          <aside
+            className="w-[310px] max-w-[90vw] bg-white h-full shadow-xl border-l border-slate-200 flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-16 px-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">שיחות וחדרים</h2>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomsDrawerOpen(false);
+                    handleOpenModal('code');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  חדש
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoomsDrawerOpen(false)}
+                  aria-label="סגור"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3 space-y-2 border-b border-slate-100">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="חיפוש חדר או קוד..."
+                  className="w-full pr-9 pl-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-500"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+                {(
+                  [
+                    ['all', 'הכל'],
+                    ['lan_pair', 'מקומי'],
+                    ['direct', 'אישי'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setRoomFilter(val)}
+                    className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      roomFilter === val
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto workspace-scroll">
+              {roomsLoading ? (
+                <div className="p-4 space-y-2">
+                  <div className="h-12 bg-slate-100 rounded-xl" />
+                  <div className="h-12 bg-slate-100 rounded-xl" />
+                </div>
+              ) : filteredRooms.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 space-y-3">
+                  <p>אין עדיין חדרים פעילים.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomsDrawerOpen(false);
+                      handleOpenModal('code');
+                    }}
+                    className="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                  >
+                    צור חדר ראשון
+                  </button>
+                </div>
+              ) : (
+                <ul className="p-2 space-y-0.5">
+                  {filteredRooms.map((room) => {
+                    const selected = room.roomId === activeRoomId;
+                    return (
+                      <li key={room.roomId}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveRoomId(room.roomId);
+                            setRoomsDrawerOpen(false);
+                          }}
+                          className={`w-full p-2.5 rounded-xl flex items-start gap-2.5 text-right transition-colors cursor-pointer ${
+                            selected ? 'bg-[#F0F7FC] text-[#173D5C]' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <div
+                            className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 font-semibold text-xs ${
+                              selected
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {room.type === 'lan_pair' ? (
+                              <Monitor className="w-4 h-4" />
+                            ) : (
+                              room.title.slice(0, 1)
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="text-sm font-semibold text-slate-900 truncate">
+                                {room.title}
+                              </span>
+                              <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                                {formatTime(room.lastMessageAt)}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 truncate mt-0.5">
+                              {room.status === 'pending_approval'
+                                ? 'ממתין לאישור מורה'
+                                : room.status === 'closed' || room.status === 'archived'
+                                  ? 'סגורה · התוכן נמחק'
+                                  : room.lastMessageText ||
+                                    (room.status === 'waiting'
+                                      ? `ממתין לחבר · ${room.stationCode}`
+                                      : 'שיחה פעילה')}
+                            </div>
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50/70 space-y-1.5">
+              <div className="text-xs font-semibold text-slate-900">{me.displayName}</div>
+              <div className="text-[11px] font-mono text-slate-500 truncate" dir="ltr">
+                {formatOrgAddress(me.orgHandle, me.domain)}
+              </div>
+              {editingStation ? (
+                <div className="flex items-center gap-1.5 pt-1">
+                  <input
+                    type="text"
+                    value={stationDraft}
+                    maxLength={LIMITS.STATION_LABEL_MAX}
+                    onChange={(e) => setStationDraft(e.target.value)}
+                    placeholder="למשל: מחשב 04 · כיתה א׳"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleSaveStationLabel();
+                      if (e.key === 'Escape') {
+                        setStationDraft(me.stationLabel);
+                        setEditingStation(false);
+                      }
+                    }}
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveStationLabel()}
+                    disabled={stationSaving}
+                    aria-label="שמור שם עמדה"
+                    className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStationDraft(me.stationLabel);
+                    setEditingStation(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline cursor-pointer pt-0.5"
+                >
+                  <Pencil className="w-3 h-3" />
+                  {me.stationLabel || 'הגדר שם עמדה'}
+                </button>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Room Info & LAN Drawer */}
+      {activeRoom && infoDrawerOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-[1px] flex justify-end"
+          onClick={() => setInfoDrawerOpen(false)}
+        >
+          <div onClick={(e) => e.stopPropagation()} className="h-full">
+            <RoomInfoDrawer
+              open={infoDrawerOpen}
+              room={activeRoom}
+              members={members}
+              myUid={me.uid}
+              isStaff={isStaff}
+              p2pStatus={p2pStatus}
+              iceState={iceState}
+              latencyMs={latencyMs}
+              onClose={() => setInfoDrawerOpen(false)}
+              onConnectLan={() => void connectLan()}
+              onDisconnectLan={() => void disconnectLan(true)}
+              onPingLan={sendPing}
+              onApproveRoom={() => void handleApproveActiveRoom()}
+              onCloseAndWipeRoom={() => void handleCloseAndWipeActiveRoom()}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Connect Modal */}
+      <NewConversationModal
+        open={modalOpen}
+        initialTab={modalInitialTab}
+        initialCode={modalInitialCode}
+        me={me}
+        onClose={() => setModalOpen(false)}
+        onRoomOpened={(roomId) => {
+          setActiveRoomId(roomId);
+          setRoomsDrawerOpen(false);
+          try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('code')) {
+              url.searchParams.delete('code');
+              window.history.replaceState({}, '', url.toString());
+            }
+          } catch {
+            // Ignore in sandboxed iframes
+          }
+        }}
+      />
+
+      {/* Staff Admin Console (Super Admin & Authorized Teachers) */}
+      {isStaff && (
+        <AdminPanelModal
+          open={adminOpen}
+          initialTab={adminInitialTab}
+          me={me}
+          allRooms={allManagedRooms}
+          alerts={alerts}
+          configuredWords={moderationWords}
+          hasCustomConfig={hasCustomModConfig}
+          blockSending={blockSending}
+          onClose={() => setAdminOpen(false)}
+          onOpenRoom={(roomId) => setActiveRoomId(roomId)}
+          onNotify={showToast}
+        />
+      )}
+
+      {/* Clean subtle toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold pointer-events-none"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

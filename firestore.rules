@@ -1,0 +1,683 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives & RBAC Helpers
+    // ---------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHash(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidStationCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidHandle(handle) {
+      return handle is string && handle.size() >= 1 && handle.size() <= 64 && handle.matches('^[a-zA-Z0-9._\\-]+$');
+    }
+
+    function isValidDomain(domain) {
+      return domain is string && domain in ['edu-haifa.org', 'edu-haifa.org.il'];
+    }
+
+    function isOrgEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 120
+        && email.lower().matches('^[^@\\s]+@edu-haifa\\.org(\\.il)?$');
+    }
+
+    function isOrgUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && isOrgEmail(request.auth.token.email);
+    }
+
+    function myEmailHash() {
+      return hashing.sha256(request.auth.token.email.lower()).toHexString().lower();
+    }
+
+    function isOwner(userId) {
+      return isOrgUser() && request.auth.uid == userId;
+    }
+
+    function isSuperAdmin() {
+      return isOrgUser()
+        && (
+          request.auth.token.email.lower() == '1001974053@edu-haifa.org.il'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isTeacher() {
+      return isSuperAdmin()
+        || (
+          isOrgUser()
+          && exists(/databases/$(database)/documents/teachers/$(myEmailHash()))
+        );
+    }
+
+    function isRoomMember(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints (Synced with firebase-blueprint.json)
+    // ---------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidHandle(data.orgHandle)
+        && isValidDomain(data.domain)
+        && data.stationLabel is string && data.stationLabel.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isOrgEmail(data.email)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailDirectoryEntry(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidHandle(data.orgHandle)
+        && isValidDomain(data.domain)
+        && data.stationLabel is string && data.stationLabel.size() <= 60
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStationCodeDoc(data) {
+      return data.keys().hasAll(['code', 'uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'roomId', 'createdAt'])
+        && data.keys().hasOnly(['code', 'uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'roomId', 'createdAt'])
+        && isValidStationCode(data.code)
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidHandle(data.orgHandle)
+        && isValidDomain(data.domain)
+        && data.stationLabel is string && data.stationLabel.size() <= 60
+        && isValidId(data.roomId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTeacher(data) {
+      return data.keys().hasAll(['emailHash', 'email', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['emailHash', 'email', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && isValidHash(data.emailHash)
+        && isOrgEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role == 'teacher'
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidModerationConfig(data) {
+      return data.keys().hasAll(['words', 'blockSending', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['words', 'blockSending', 'updatedBy', 'updatedAt'])
+        && data.words is list
+        && data.words.size() <= 150
+        && (data.words.size() == 0 || (data.words[0] is string && data.words[0].size() >= 1 && data.words[0].size() <= 40))
+        && data.blockSending is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidModerationAlert(data) {
+      return data.keys().hasAll([
+          'id', 'roomId', 'roomTitle', 'senderId', 'senderName', 'senderHandle',
+          'matchedWords', 'excerpt', 'status', 'blocked', 'createdAt', 'handledBy', 'handledAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'roomId', 'roomTitle', 'senderId', 'senderName', 'senderHandle',
+          'matchedWords', 'excerpt', 'status', 'blocked', 'createdAt', 'handledBy', 'handledAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.roomId)
+        && data.roomTitle is string && data.roomTitle.size() >= 1 && data.roomTitle.size() <= 80
+        && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && isValidHandle(data.senderHandle)
+        && data.matchedWords is list && data.matchedWords.size() >= 1 && data.matchedWords.size() <= 10
+        && data.matchedWords[0] is string && data.matchedWords[0].size() >= 1 && data.matchedWords[0].size() <= 40
+        && data.excerpt is string && data.excerpt.size() <= 160
+        && data.status is string && data.status in ['new', 'handled']
+        && data.blocked is bool
+        && data.createdAt is timestamp
+        && data.handledBy is string && data.handledBy.size() <= 128
+        && data.handledAt is timestamp;
+    }
+
+    function isValidParticipants(list) {
+      return list is list
+        && list.size() >= 1
+        && list.size() <= 2
+        && list[0] is string && isValidId(list[0])
+        && (list.size() == 1 || (list[1] is string && isValidId(list[1]) && list[0] != list[1]));
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+          'roomId', 'type', 'title', 'createdBy', 'participantIds',
+          'lastMessageText', 'lastMessageSenderId', 'status', 'stationCode',
+          'createdAt', 'updatedAt', 'lastMessageAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'type', 'title', 'createdBy', 'participantIds',
+          'lastMessageText', 'lastMessageSenderId', 'status', 'stationCode',
+          'createdAt', 'updatedAt', 'lastMessageAt'
+        ])
+        && isValidId(data.roomId)
+        && data.type is string && data.type in ['direct', 'lan_pair']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && isValidId(data.createdBy)
+        && isValidParticipants(data.participantIds)
+        && data.lastMessageText is string && data.lastMessageText.size() <= 240
+        && data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128
+        && data.status is string && data.status in ['pending_approval', 'waiting', 'active', 'closed', 'archived']
+        && data.stationCode is string && (data.stationCode == '' || isValidStationCode(data.stationCode))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.lastMessageAt is timestamp;
+    }
+
+    function isValidRoomMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'role', 'joinedAt', 'lastReadAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'role', 'joinedAt', 'lastReadAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidHandle(data.orgHandle)
+        && isValidDomain(data.domain)
+        && data.stationLabel is string && data.stationLabel.size() <= 60
+        && data.role is string && data.role in ['owner', 'peer']
+        && data.joinedAt is timestamp
+        && data.lastReadAt is timestamp;
+    }
+
+    function isValidTokenItem(item) {
+      return item is map
+        && item.keys().hasAll(['word', 'emoji'])
+        && item.keys().hasOnly(['word', 'emoji'])
+        && item.word is string && item.word.size() >= 1 && item.word.size() <= 30
+        && item.emoji is string && item.emoji.size() >= 1 && item.emoji.size() <= 16;
+    }
+
+    function isValidTokens(tokens) {
+      return tokens is list
+        && tokens.size() <= 20
+        && (tokens.size() == 0 || isValidTokenItem(tokens[0]));
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['id', 'roomId', 'senderId', 'senderName', 'senderHandle', 'text', 'deliveryMode', 'createdAt'])
+        && data.keys().hasOnly(['id', 'roomId', 'senderId', 'senderName', 'senderHandle', 'text', 'deliveryMode', 'tokens', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.roomId)
+        && isValidId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && isValidHandle(data.senderHandle)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.deliveryMode is string && data.deliveryMode in ['cloud', 'lan_p2p']
+        && (!('tokens' in data) || isValidTokens(data.tokens))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSignal(data) {
+      return data.keys().hasAll(['id', 'roomId', 'senderId', 'targetId', 'kind', 'payload', 'createdAt'])
+        && data.keys().hasOnly(['id', 'roomId', 'senderId', 'targetId', 'kind', 'payload', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.roomId)
+        && isValidId(data.senderId)
+        && isValidId(data.targetId)
+        && data.kind is string && data.kind in ['offer', 'answer', 'candidate', 'hangup']
+        && data.payload is string && data.payload.size() >= 1 && data.payload.size() <= 8000
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Admins collection (read-only by self, never client-writable)
+    // ---------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) && isValidId(adminUid);
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Authorized Teachers (managed exclusively by Super Admin)
+    // ---------------------------------------------------------
+    match /teachers/{emailHash} {
+      allow get: if isValidHash(emailHash) && (isSuperAdmin() || (isOrgUser() && emailHash == myEmailHash()));
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidHash(emailHash)
+        && isValidTeacher(incoming())
+        && incoming().emailHash == emailHash
+        && emailHash == hashing.sha256(incoming().email.lower()).toHexString().lower()
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isSuperAdmin()
+        && isValidHash(emailHash)
+        && isValidTeacher(incoming())
+        && incoming().emailHash == existing().emailHash
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+
+      allow delete: if isSuperAdmin() && isValidHash(emailHash);
+    }
+
+    // ---------------------------------------------------------
+    // Moderation Config (blocked offensive/violent words list)
+    // ---------------------------------------------------------
+    match /moderationConfig/{docId} {
+      allow get: if isOrgUser() && docId == 'words';
+      allow list: if false;
+
+      allow create, update: if isTeacher()
+        && docId == 'words'
+        && isValidModerationConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Moderation Alerts (students create on trigger; only teachers read/manage)
+    // ---------------------------------------------------------
+    match /moderationAlerts/{alertId} {
+      allow get: if isTeacher() && isValidId(alertId);
+      allow list: if isTeacher();
+
+      allow create: if isOrgUser()
+        && isValidId(alertId)
+        && isValidModerationAlert(incoming())
+        && incoming().id == alertId
+        && incoming().senderId == request.auth.uid
+        && incoming().status == 'new'
+        && incoming().handledBy == ''
+        && incoming().createdAt == request.time
+        && incoming().handledAt == request.time
+        && isRoomMember(incoming().roomId);
+
+      allow update: if isTeacher()
+        && isValidId(alertId)
+        && isValidModerationAlert(incoming())
+        && incoming().id == existing().id
+        && incoming().roomId == existing().roomId
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().status == 'handled'
+        && incoming().handledBy == request.auth.uid
+        && incoming().handledAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'handledBy', 'handledAt']);
+
+      allow delete: if isTeacher() && isValidId(alertId);
+    }
+
+    // ---------------------------------------------------------
+    // Users (Public non-PII profile) & Private PII subcollection
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOrgUser() && isValidId(userId);
+      allow list: if isTeacher();
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'orgHandle', 'domain', 'stationLabel', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isSuperAdmin());
+        allow list: if false;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().email.lower() == request.auth.token.email.lower()
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().email.lower() == request.auth.token.email.lower()
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Exact-Match Email Directory (SHA-256 key, no list/enumeration)
+    // ---------------------------------------------------------
+    match /emailDirectory/{emailHash} {
+      allow get: if isOrgUser() && isValidHash(emailHash);
+      allow list: if false;
+
+      allow create: if isOrgUser()
+        && isValidHash(emailHash)
+        && isValidEmailDirectoryEntry(incoming())
+        && incoming().uid == request.auth.uid
+        && emailHash == myEmailHash()
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOrgUser()
+        && isValidHash(emailHash)
+        && isValidEmailDirectoryEntry(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'orgHandle', 'domain', 'stationLabel', 'updatedAt']);
+
+      allow delete: if isOrgUser()
+        && isValidHash(emailHash)
+        && existing().uid == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------
+    // Temporary LAN Station Pairing Codes (exact-match get only)
+    // ---------------------------------------------------------
+    match /stationCodes/{code} {
+      allow get: if isOrgUser() && isValidStationCode(code);
+      allow list: if false;
+
+      allow create: if isOrgUser()
+        && isValidStationCode(code)
+        && isValidStationCodeDoc(incoming())
+        && incoming().code == code
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId))
+        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.createdBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.stationCode == code;
+
+      allow update: if false;
+
+      allow delete: if isOrgUser()
+        && isValidStationCode(code)
+        && (existing().uid == request.auth.uid || isTeacher());
+    }
+
+    // ---------------------------------------------------------
+    // Rooms (Every student room MUST start as pending_approval)
+    // ---------------------------------------------------------
+    match /rooms/{roomId} {
+      allow get: if isOrgUser()
+        && isValidId(roomId)
+        && (request.auth.uid in existing().participantIds || isTeacher());
+
+      allow list: if isOrgUser()
+        && (request.auth.uid in resource.data.participantIds || isTeacher());
+
+      allow create: if isOrgUser()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && incoming().roomId == roomId
+        && incoming().createdBy == request.auth.uid
+        && request.auth.uid in incoming().participantIds
+        && incoming().lastMessageText == ''
+        && incoming().lastMessageSenderId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastMessageAt == request.time
+        && (
+          (
+            isTeacher()
+            && (
+              (incoming().type == 'direct' && incoming().participantIds.size() == 2 && incoming().status == 'active' && incoming().stationCode == '')
+              || (incoming().type == 'lan_pair' && incoming().participantIds.size() == 1 && incoming().status == 'waiting' && isValidStationCode(incoming().stationCode))
+            )
+          )
+          || (
+            incoming().status == 'pending_approval'
+            && (
+              (incoming().type == 'direct' && incoming().participantIds.size() == 2 && incoming().stationCode == '')
+              || (incoming().type == 'lan_pair' && incoming().participantIds.size() == 1 && isValidStationCode(incoming().stationCode))
+            )
+          )
+        );
+
+      allow update: if isOrgUser()
+        && isValidId(roomId)
+        && isValidRoom(incoming())
+        && existing().status != 'closed'
+        && existing().status != 'archived'
+        && incoming().roomId == existing().roomId
+        && incoming().type == existing().type
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Teacher approves a pending room
+          (
+            isTeacher()
+            && existing().status == 'pending_approval'
+            && (
+              (existing().type == 'direct' && incoming().status == 'active')
+              || (existing().type == 'lan_pair' && incoming().status == 'waiting' && existing().participantIds.size() == 1)
+              || (existing().type == 'lan_pair' && incoming().status == 'active' && existing().participantIds.size() == 2)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 2: Teacher or room creator closes the room and wipes preview text
+          || (
+            (isTeacher() || request.auth.uid == existing().createdBy)
+            && incoming().status == 'closed'
+            && incoming().lastMessageText == ''
+            && incoming().lastMessageSenderId == ''
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastMessageText', 'lastMessageSenderId', 'updatedAt'])
+          )
+          // Action 3: Peer joins an APPROVED open LAN pairing room (status == 'waiting')
+          || (
+            existing().type == 'lan_pair'
+            && existing().status == 'waiting'
+            && existing().participantIds.size() == 1
+            && !(request.auth.uid in existing().participantIds)
+            && incoming().participantIds.size() == 2
+            && existing().participantIds[0] in incoming().participantIds
+            && request.auth.uid in incoming().participantIds
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantIds', 'status', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+          )
+          // Action 4: Room member updates latest message summary in an ACTIVE room
+          || (
+            existing().status == 'active'
+            && request.auth.uid in existing().participantIds
+            && isRoomMember(roomId)
+            && incoming().lastMessageSenderId == request.auth.uid
+            && incoming().lastMessageAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'updatedAt'])
+          )
+          // Action 5: Room creator or teacher renames room
+          || (
+            (isTeacher() || request.auth.uid == existing().createdBy)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(roomId);
+
+      // ---------------------------------------------------------
+      // Subcollection: Room Members (Master Gate Source of Truth)
+      // ---------------------------------------------------------
+      match /members/{memberUid} {
+        allow get: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(memberUid)
+          && (isRoomMember(roomId) || isTeacher());
+
+        allow list: if isOrgUser()
+          && (isRoomMember(roomId) || isTeacher());
+
+        allow create: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(memberUid)
+          && isValidRoomMember(incoming())
+          && incoming().uid == memberUid
+          && incoming().joinedAt == request.time
+          && incoming().lastReadAt == request.time
+          && (
+            (
+              getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.type == 'direct'
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.createdBy == request.auth.uid
+              && memberUid in getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.participantIds
+              && (
+                (memberUid == request.auth.uid && incoming().role == 'owner')
+                || (memberUid != request.auth.uid && incoming().role == 'peer')
+              )
+            )
+            || (
+              getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.type == 'lan_pair'
+              && memberUid == request.auth.uid
+              && memberUid in getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.participantIds
+              && (
+                (getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.createdBy == request.auth.uid && incoming().role == 'owner')
+                || (getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.createdBy != request.auth.uid && incoming().role == 'peer')
+              )
+            )
+          );
+
+        allow update: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(memberUid)
+          && isValidRoomMember(incoming())
+          && isRoomMember(roomId)
+          && memberUid == request.auth.uid
+          && incoming().uid == existing().uid
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().lastReadAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'orgHandle', 'domain', 'stationLabel', 'lastReadAt']);
+
+        allow delete: if isSuperAdmin() && isValidId(roomId) && isValidId(memberUid);
+      }
+
+      // ---------------------------------------------------------
+      // Subcollection: Ephemeral Messages (active rooms only; wiped on close)
+      // ---------------------------------------------------------
+      match /messages/{messageId} {
+        allow get: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && (isRoomMember(roomId) || isTeacher())
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'closed';
+
+        allow list: if isOrgUser()
+          && (isRoomMember(roomId) || isTeacher())
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'closed';
+
+        allow create: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidMessage(incoming())
+          && isRoomMember(roomId)
+          && incoming().id == messageId
+          && incoming().roomId == roomId
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'active'
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.lastMessageAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && (
+            isTeacher()
+            || (isRoomMember(roomId) && existing().senderId == request.auth.uid)
+            || (
+              isRoomMember(roomId)
+              && get(/databases/$(database)/documents/rooms/$(roomId)).data.createdBy == request.auth.uid
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'closed'
+            )
+          );
+      }
+
+      // ---------------------------------------------------------
+      // Subcollection: WebRTC Signaling (Direct LAN P2P handshake)
+      // ---------------------------------------------------------
+      match /signals/{signalId} {
+        allow get: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(signalId)
+          && isRoomMember(roomId);
+
+        allow list: if isOrgUser()
+          && isRoomMember(roomId);
+
+        allow create: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(signalId)
+          && isValidSignal(incoming())
+          && isRoomMember(roomId)
+          && incoming().id == signalId
+          && incoming().roomId == roomId
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'active';
+
+        allow update: if false;
+
+        allow delete: if isOrgUser()
+          && isValidId(roomId)
+          && isValidId(signalId)
+          && (isRoomMember(roomId) || isTeacher());
+      }
+    }
+  }
+}

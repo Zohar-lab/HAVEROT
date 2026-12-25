@@ -1,0 +1,6 @@
+{
+  "name": "קשר חיפה — מסרים ברשת מקומית",
+  "description": "מערכת מסרים נקייה ומאובטחת בין שני מחשבים ברשת מקומית ובמסגרת Workspace ארגוני לתלמידי חיפה (@edu-haifa.org / @edu-haifa.org.il).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
