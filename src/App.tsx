@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FloatingSpeechController } from './components/FloatingSpeechController';
 import {
   hasAcceptedTerms,
   markTermsAccepted,
@@ -9,9 +10,15 @@ import {
   TermsOfUseModal,
 } from './components/TermsOfUseModal';
 import { WorkspaceShell } from './components/WorkspaceShell';
+import { stopSpeech } from './hooks/useHebrewSpeech';
 import { auth, googleProvider, testConnection } from './lib/firebase';
-import { isAllowedOrgEmail, normalizeEmail } from './lib/validation';
-import { acceptUserTerms, isStaffRole, syncUserProfile } from './lib/workspaceService';
+import { isAllowedOrgEmail } from './lib/validation';
+import {
+  acceptUserTerms,
+  getAuthenticatedOrgEmail,
+  isStaffRole,
+  syncUserProfile,
+} from './lib/workspaceService';
 import type { UserProfile } from './types';
 
 function WorkspaceApp() {
@@ -40,7 +47,7 @@ function WorkspaceApp() {
         return;
       }
 
-      const email = user.email ? normalizeEmail(user.email) : '';
+      const email = getAuthenticatedOrgEmail(user);
       if (!user.emailVerified || !isAllowedOrgEmail(email)) {
         setProfile(null);
         setDeniedEmail(email || null);
@@ -102,6 +109,7 @@ function WorkspaceApp() {
   };
 
   const handleSignOut = async () => {
+    stopSpeech();
     setAuthBusy(true);
     setAuthError(null);
     try {
@@ -170,6 +178,7 @@ function WorkspaceApp() {
         open
         mode="gate"
         isStaff={isStaffRole(profile.role)}
+        preferTeacher={openTeacherReqAfterAuth}
         displayName={profile.displayName}
         onAccept={() => {
           markTermsAccepted(profile.uid, profile.role);
@@ -189,7 +198,7 @@ function WorkspaceApp() {
   return (
     <WorkspaceShell
       me={profile}
-      userEmail={normalizeEmail(firebaseUser.email || '')}
+      userEmail={getAuthenticatedOrgEmail(firebaseUser)}
       initialOpenTeacherRequest={openTeacherReqAfterAuth}
       onTeacherRequestOpened={() => setOpenTeacherReqAfterAuth(false)}
       onProfileUpdated={setProfile}
@@ -202,6 +211,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <WorkspaceApp />
+      <FloatingSpeechController />
     </ErrorBoundary>
   );
 }

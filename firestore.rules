@@ -66,7 +66,7 @@ service cloud.firestore {
     function isSuperAdmin() {
       return isOrgUser()
         && (
-          request.auth.token.email.lower() == '1001974053@edu-haifa.org.il'
+          request.auth.token.email.lower() in ['1001974053@edu-haifa.org.il', '1001974053@edu-haifa.org']
           || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
         );
     }
@@ -81,6 +81,12 @@ service cloud.firestore {
 
     function isRoomMember(roomId) {
       return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    function isGatewayOpenForUser() {
+      return !exists(/databases/$(database)/documents/systemProtection/gateway)
+        || get(/databases/$(database)/documents/systemProtection/gateway).data.blockedUntil <= request.time
+        || isTeacher();
     }
 
     // ---------------------------------------------------------
@@ -229,6 +235,64 @@ service cloud.firestore {
         && data.createdAt is timestamp
         && data.handledBy is string && data.handledBy.size() <= 128
         && data.handledAt is timestamp;
+    }
+
+    function isValidRateLimit(data) {
+      return data.keys().hasAll(['uid', 'lastActionAt', 'suspendedUntil', 'lastActionType', 'violationCount', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'lastActionAt', 'suspendedUntil', 'lastActionType', 'violationCount', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.lastActionAt is timestamp
+        && data.suspendedUntil is timestamp
+        && data.lastActionType is string && data.lastActionType in ['message', 'room_create', 'room_join', 'feedback', 'teacher_request', 'suspension']
+        && data.violationCount is int && data.violationCount >= 0 && data.violationCount <= 10000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGatewayProtection(data) {
+      return data.keys().hasAll(['blocked', 'blockedUntil', 'reason', 'sourceGroup', 'incidentCountInWindow', 'triggeredBy', 'updatedAt'])
+        && data.keys().hasOnly(['blocked', 'blockedUntil', 'reason', 'sourceGroup', 'incidentCountInWindow', 'triggeredBy', 'updatedAt'])
+        && data.blocked is bool
+        && data.blockedUntil is timestamp
+        && data.reason is string && data.reason.size() <= 240
+        && data.sourceGroup is string && data.sourceGroup.size() <= 80
+        && data.incidentCountInWindow is int && data.incidentCountInWindow >= 0 && data.incidentCountInWindow <= 10000
+        && data.triggeredBy is string && data.triggeredBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFloodIncident(data) {
+      return data.keys().hasAll([
+          'id', 'type', 'severity', 'uid', 'userName', 'userHandle', 'userRole',
+          'roomId', 'action', 'sourceGroup', 'clientInfo', 'requestsInWindow',
+          'windowSeconds', 'suspendedUntilMs', 'blockedUntilMs', 'reason',
+          'status', 'createdAt', 'reviewedBy', 'reviewedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'severity', 'uid', 'userName', 'userHandle', 'userRole',
+          'roomId', 'action', 'sourceGroup', 'clientInfo', 'requestsInWindow',
+          'windowSeconds', 'suspendedUntilMs', 'blockedUntilMs', 'reason',
+          'status', 'createdAt', 'reviewedBy', 'reviewedAt'
+        ])
+        && isValidId(data.id)
+        && data.type is string && data.type in ['rate_limit', 'char_spam', 'enter_flood', 'user_suspension', 'gateway_flood_block']
+        && data.severity is string && data.severity in ['warning', 'high', 'critical']
+        && isValidId(data.uid)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && isValidHandle(data.userHandle)
+        && data.userRole is string && data.userRole in ['super_admin', 'teacher', 'student']
+        && data.roomId is string && data.roomId.size() <= 128
+        && data.action is string && data.action in ['message', 'room_create', 'room_join', 'enter_key', 'text_input', 'feedback', 'teacher_request', 'gateway']
+        && data.sourceGroup is string && data.sourceGroup.size() >= 1 && data.sourceGroup.size() <= 80
+        && data.clientInfo is string && data.clientInfo.size() <= 120
+        && data.requestsInWindow is int && data.requestsInWindow >= 0 && data.requestsInWindow <= 10000
+        && data.windowSeconds is int && data.windowSeconds >= 1 && data.windowSeconds <= 3600
+        && data.suspendedUntilMs is int && data.suspendedUntilMs >= 0
+        && data.blockedUntilMs is int && data.blockedUntilMs >= 0
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
+        && data.status is string && data.status in ['new', 'reviewed']
+        && data.createdAt is timestamp
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.reviewedAt is timestamp;
     }
 
     function isValidParticipants(list) {
@@ -484,6 +548,145 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'handledBy', 'handledAt']);
 
       allow delete: if isTeacher() && isValidId(alertId);
+    }
+
+    // ---------------------------------------------------------
+    // Anti-Flood Rate Limits (1 request / 10s & 1-min suspension)
+    // ---------------------------------------------------------
+    match /rateLimits/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isTeacher());
+      allow list: if isTeacher();
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidRateLimit(incoming())
+        && incoming().uid == userId
+        && incoming().lastActionAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().suspendedUntil <= request.time + duration.value(65, 's')
+        && incoming().suspendedUntil >= request.time - duration.value(5, 's');
+
+      allow update: if isValidId(userId)
+        && isValidRateLimit(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner performs a rate-limited request (strictly >= 10s gap & not suspended)
+          (
+            isOwner(userId)
+            && incoming().lastActionAt == request.time
+            && incoming().suspendedUntil == existing().suspendedUntil
+            && request.time >= existing().suspendedUntil
+            && request.time >= existing().lastActionAt + duration.value(10, 's')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastActionAt', 'lastActionType', 'updatedAt'])
+          )
+          // Action 2: Owner client self-applies 1-minute suspension on spam / Enter flood (cannot shorten)
+          || (
+            isOwner(userId)
+            && incoming().lastActionType == 'suspension'
+            && incoming().suspendedUntil >= request.time + duration.value(55, 's')
+            && incoming().suspendedUntil <= request.time + duration.value(65, 's')
+            && incoming().violationCount >= existing().violationCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['suspendedUntil', 'lastActionType', 'violationCount', 'updatedAt'])
+          )
+          // Action 3: Teacher or Super Admin lifts an active suspension early
+          || (
+            isTeacher()
+            && incoming().suspendedUntil == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['suspendedUntil', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    // ---------------------------------------------------------
+    // Gateway Flood Protection (classroom capacity = 30 students)
+    // ---------------------------------------------------------
+    match /systemProtection/{docId} {
+      allow get: if isOrgUser() && docId == 'gateway';
+      allow list: if false;
+
+      allow create: if docId == 'gateway'
+        && isValidGatewayProtection(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          (isTeacher() && incoming().triggeredBy == request.auth.uid)
+          || (
+            isOrgUser()
+            && incoming().triggeredBy == request.auth.uid
+            && incoming().blocked == true
+            && incoming().incidentCountInWindow >= 4
+            && incoming().blockedUntil >= request.time + duration.value(60, 's')
+            && incoming().blockedUntil <= request.time + duration.value(150, 's')
+          )
+        );
+
+      allow update: if docId == 'gateway'
+        && isValidGatewayProtection(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          // Teachers & Super Admin can unlock or manually activate emergency gateway block
+          (
+            isTeacher()
+            && incoming().triggeredBy == request.auth.uid
+            && incoming().blockedUntil <= request.time + duration.value(600, 's')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'blocked', 'blockedUntil', 'reason', 'sourceGroup', 'incidentCountInWindow', 'triggeredBy', 'updatedAt'
+            ])
+          )
+          // Non-staff can only trigger a 2-min temporary block after 3-min cooldown since last update
+          || (
+            isOrgUser()
+            && incoming().triggeredBy == request.auth.uid
+            && incoming().blocked == true
+            && incoming().incidentCountInWindow >= 4
+            && incoming().blockedUntil >= request.time + duration.value(60, 's')
+            && incoming().blockedUntil <= request.time + duration.value(150, 's')
+            && request.time >= existing().updatedAt + duration.value(180, 's')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'blocked', 'blockedUntil', 'reason', 'sourceGroup', 'incidentCountInWindow', 'triggeredBy', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Flood Incident Audit Log (exact records for teachers & Super Admin)
+    // ---------------------------------------------------------
+    match /floodIncidents/{incidentId} {
+      allow get: if isTeacher() && isValidId(incidentId);
+      allow list: if isTeacher();
+
+      allow create: if isOrgUser()
+        && isValidId(incidentId)
+        && isValidFloodIncident(incoming())
+        && incoming().id == incidentId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'new'
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().reviewedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().userRole == 'super_admin')
+          || (isTeacher() && !isSuperAdmin() && incoming().userRole == 'teacher')
+          || (!isTeacher() && incoming().userRole == 'student')
+        );
+
+      allow update: if isTeacher()
+        && isValidId(incidentId)
+        && isValidFloodIncident(incoming())
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().status == 'reviewed'
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().reviewedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt']);
+
+      allow delete: if isSuperAdmin() && isValidId(incidentId);
     }
 
     // ---------------------------------------------------------
@@ -771,7 +974,9 @@ service cloud.firestore {
           && incoming().senderId == request.auth.uid
           && incoming().createdAt == request.time
           && get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'active'
-          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.lastMessageAt == request.time;
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.lastMessageAt == request.time
+          && getAfter(/databases/$(database)/documents/rateLimits/$(request.auth.uid)).data.lastActionAt == request.time
+          && isGatewayOpenForUser();
 
         allow update: if false;
 

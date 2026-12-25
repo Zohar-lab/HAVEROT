@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { E2EEStatus } from '../hooks/useRoomEncryption';
 import { formatOrgAddress } from '../lib/validation';
+import { P2P_ENABLED } from '../hooks/useLanPeer';
 import type { P2PStatus, RoomDoc, RoomMemberDoc } from '../types';
 
 interface RoomInfoDrawerProps {
@@ -175,91 +176,93 @@ export function RoomInfoDrawer({
           </section>
         )}
 
-        {/* Direct WebRTC LAN Status */}
-        <section className="pb-5 border-b border-slate-100 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">ערוץ רשת מקומית (P2P)</span>
-            {p2pStatus === 'connected' ? (
-              <Wifi className="w-4 h-4 text-emerald-700" />
-            ) : (
-              <WifiOff className="w-4 h-4 text-slate-400" />
-            )}
-          </div>
-
-          <div className="space-y-1.5 text-sm">
+        {/* Direct WebRTC LAN Status (hidden while P2P_ENABLED is false) */}
+        {P2P_ENABLED && (
+          <section className="pb-5 border-b border-slate-100 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-slate-600">מצב ערוץ</span>
-              <span
-                className={`font-medium ${
-                  p2pStatus === 'connected'
-                    ? 'text-emerald-700'
-                    : p2pStatus === 'connecting'
-                      ? 'text-blue-700'
-                      : 'text-slate-700'
-                }`}
-              >
-                {p2pStatus === 'connected'
-                  ? 'ישיר פעיל'
-                  : p2pStatus === 'connecting'
-                    ? 'מקים חיבור...'
-                    : p2pStatus === 'unavailable'
-                      ? 'ענן ארגוני בלבד'
-                      : 'לא הופעל'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600">נתיב רשת</span>
-              <span className="text-xs text-slate-700">
-                {ICE_LABEL[iceState] || iceState}
-              </span>
-            </div>
-            {latencyMs !== null && p2pStatus === 'connected' && (
-              <div className="flex items-center justify-between">
-                <span className="text-slate-600">זמן תגובה מקומי</span>
-                <span className="text-xs font-mono tabular-nums text-slate-900" dir="ltr">
-                  {latencyMs} ms
-                </span>
-              </div>
-            )}
-          </div>
-
-          {room.status === 'active' && members.length >= 2 && (
-            <div className="flex items-center gap-2 pt-1">
+              <span className="text-xs font-medium text-slate-500">ערוץ רשת מקומית (P2P)</span>
               {p2pStatus === 'connected' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={onPingLan}
-                    className="flex-1 py-2 px-3 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    בדוק תגובה
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onDisconnectLan}
-                    className="py-2 px-3 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    נתק P2P
-                  </button>
-                </>
+                <Wifi className="w-4 h-4 text-emerald-700" />
               ) : (
-                <button
-                  type="button"
-                  onClick={onConnectLan}
-                  disabled={p2pStatus === 'connecting'}
-                  className="w-full py-2 px-3 text-xs font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {p2pStatus === 'connecting' ? 'יוצר חיבור ישיר...' : 'הפעל חיבור ישיר ברשת מקומית'}
-                </button>
+                <WifiOff className="w-4 h-4 text-slate-400" />
               )}
             </div>
-          )}
 
-          <p className="text-xs text-slate-500 leading-relaxed">
-            כאשר שני המחשבים באותה רשת מקומית, ניתן לפתוח ערוץ WebRTC ישיר. גם ללא חיבור ישיר,
-            ההודעות מסתנכרנות מידית דרך Firebase של הארגון.
-          </p>
-        </section>
+            <div className="space-y-1.5 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600">מצב ערוץ</span>
+                <span
+                  className={`font-medium ${
+                    p2pStatus === 'connected'
+                      ? 'text-emerald-700'
+                      : p2pStatus === 'connecting'
+                        ? 'text-blue-700'
+                        : 'text-slate-700'
+                  }`}
+                >
+                  {p2pStatus === 'connected'
+                    ? 'ישיר פעיל'
+                    : p2pStatus === 'connecting'
+                      ? 'מקים חיבור...'
+                      : p2pStatus === 'unavailable'
+                        ? 'ענן ארגוני בלבד'
+                        : 'לא הופעל'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600">נתיב רשת</span>
+                <span className="text-xs text-slate-700">
+                  {ICE_LABEL[iceState] || iceState}
+                </span>
+              </div>
+              {latencyMs !== null && p2pStatus === 'connected' && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600">זמן תגובה מקומי</span>
+                  <span className="text-xs font-mono tabular-nums text-slate-900" dir="ltr">
+                    {latencyMs} ms
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {room.status === 'active' && members.length >= 2 && (
+              <div className="flex items-center gap-2 pt-1">
+                {p2pStatus === 'connected' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onPingLan}
+                      className="flex-1 py-2 px-3 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      בדוק תגובה
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onDisconnectLan}
+                      className="py-2 px-3 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      נתק P2P
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onConnectLan}
+                    disabled={p2pStatus === 'connecting'}
+                    className="w-full py-2 px-3 text-xs font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    {p2pStatus === 'connecting' ? 'יוצר חיבור ישיר...' : 'הפעל חיבור ישיר ברשת מקומית'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <p className="text-xs text-slate-500 leading-relaxed">
+              כאשר שני המחשבים באותה רשת מקומית, ניתן לפתוח ערוץ WebRTC ישיר. גם ללא חיבור ישיר,
+              ההודעות מסתנכרנות מידית דרך Firebase של הארגון.
+            </p>
+          </section>
+        )}
 
         {/* Participants */}
         <section className="pb-5 border-b border-slate-100 space-y-3">

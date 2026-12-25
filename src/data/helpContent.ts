@@ -12,7 +12,6 @@ export type HelpTopicId =
   | 'connect-room'
   | 'rooms-drawer'
   | 'invite-link'
-  | 'lan-connect'
   | 'encryption'
   | 'admin-moderation'
   | 'teacher-mediation'
@@ -371,18 +370,6 @@ export const HELP_SECTIONS: HelpSection[] = [
     keywords: ['קישור', 'שיתוף', 'העתקה', 'הזמנה', 'classroom'],
   },
   {
-    id: 'lan-connect',
-    audience: 'teacher',
-    indexLabel: 'חיבור LAN ישיר',
-    title: 'חיבור בין שני מחשבים ברשת המקומית (LAN)',
-    summary: 'שדרוג השיחה לחיבור WebRTC DataChannel ישיר בין העמדות כאשר שניהם באותה רשת בית ספרית.',
-    paragraphs: [
-      'האפליקציה מסנכרנת הודעות באופן אמין דרך Firestore המוצפן, ובמקביל מאפשרת ללחוץ על "חבר LAN" כדי לפתוח ערוץ נתונים ישיר (P2P) המפחית השהיה.',
-      'אם הרשת הארגונית (Firewall / NAT) חוסמת חיבור ישיר, השיחה ממשיכה לעבוד בצורה חלקה ומוצפנת דרך הסנכרון בענן.',
-    ],
-    keywords: ['lan', 'רשת מקומית', 'p2p', 'webrtc', 'ישיר', 'חיבור', 'השהיה'],
-  },
-  {
     id: 'encryption',
     audience: 'teacher',
     indexLabel: 'הצפנה מקצה לקצה',
@@ -399,7 +386,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     audience: 'teacher',
     indexLabel: 'מחיקה בסגירת שיחה',
     title: 'אי-שמירת תוכן לאחר סגירת שיחה',
-    summary: 'עם סגירת חדר על-ידי המורה, כל ההודעות, אותות החיבור ומפתחות הפגישה נמחקים לצמיתות.',
+    summary: 'עם סגירת חדר על-ידי המורה, כל ההודעות ומפתחות הפגישה נמחקים לצמיתות.',
     paragraphs: [
       'מתוך מגירת פרטי החדר (כפתור ה-i בכותרת השיחה) תוכלו ללחוץ על "סגור ומחק שיחה לצמיתות" ולאשר בלחיצה שנייה.',
       'פעולה זו מרוקנת את אוסף ההודעות של החדר, מסמנת את החדר כסגור ומאפסת את מפתחות ההצפנה הזמניים.',

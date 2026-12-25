@@ -7,6 +7,7 @@ import {
   getDocs,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
@@ -20,21 +21,34 @@ import {
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { normalizeWordEntry } from './moderation';
 import {
+  applyUserSuspension,
+  buildClientSourceGroup,
+  checkUserActionAllowed,
+  getCompactClientInfo,
+  recordSuccessfulUserAction,
+  saveLocalGatewayBlock,
+  shouldWriteIncidentToDb,
+} from './antiFlood';
+import {
+  ANTI_FLOOD_LIMITS,
   buildDirectRoomId,
   extractOrgIdentity,
   isAllowedOrgEmail,
+  isSuperAdminEmail,
   LIMITS,
   normalizeEmail,
   PHONE_REGEX,
   sanitizeStationCode,
   sanitizeText,
-  SUPER_ADMIN_EMAIL,
 } from './validation';
 import type {
   DeliveryMode,
   EmailDirectoryEntry,
   FeedbackCategory,
   FeedbackSource,
+  FloodIncidentAction,
+  FloodIncidentSeverity,
+  FloodIncidentType,
   RoomDoc,
   RoomMemberDoc,
   RoomStatus,
@@ -43,6 +57,7 @@ import type {
   SymbolToken,
   TeacherRequestDoc,
   UserProfile,
+  UserRateLimitDoc,
   UserRole,
 } from '../types';
 
@@ -69,27 +84,60 @@ export function saveLocalStationLabel(label: string): void {
   }
 }
 
+export function getAuthenticatedOrgEmail(user: User): string {
+  const direct = user.email ? normalizeEmail(user.email) : '';
+  if (direct && isAllowedOrgEmail(direct)) return direct;
+  const googleEmail = user.providerData?.find((p) => p.providerId === 'google.com')?.email;
+  if (googleEmail) {
+    const normalized = normalizeEmail(googleEmail);
+    if (isAllowedOrgEmail(normalized)) return normalized;
+  }
+  return direct || (googleEmail ? normalizeEmail(googleEmail) : '');
+}
+
 async function resolveUserRole(user: User, email: string, emailHash: string): Promise<UserRole> {
-  if (normalizeEmail(email) === SUPER_ADMIN_EMAIL) {
+  if (isSuperAdminEmail(email)) {
     return 'super_admin';
   }
+
+  const checkDocs = async (): Promise<UserRole> => {
+    let hadError = false;
+    try {
+      const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+      if (adminSnap.exists()) return 'super_admin';
+    } catch (err) {
+      hadError = true;
+      console.warn('Admin role check failed:', err);
+    }
+    try {
+      const teacherSnap = await getDoc(doc(db, 'teachers', emailHash));
+      if (teacherSnap.exists()) return 'teacher';
+    } catch (err) {
+      hadError = true;
+      console.warn('Teacher role check failed:', err);
+    }
+    if (hadError) {
+      throw new Error('Role verification encountered an error');
+    }
+    return 'student';
+  };
+
   try {
-    const adminSnap = await getDoc(doc(db, 'admins', user.uid));
-    if (adminSnap.exists()) return 'super_admin';
+    return await checkDocs();
   } catch {
-    // Ignore if absent
+    // Retry once after forcing a fresh Firebase ID token (handles stale cross-origin sessions)
+    try {
+      await user.getIdToken(true);
+      return await checkDocs();
+    } catch (retryErr) {
+      console.warn('Role resolution retry failed; falling back to student:', retryErr);
+      return 'student';
+    }
   }
-  try {
-    const teacherSnap = await getDoc(doc(db, 'teachers', emailHash));
-    if (teacherSnap.exists()) return 'teacher';
-  } catch {
-    // Ignore if not a teacher
-  }
-  return 'student';
 }
 
 export async function syncUserProfile(user: User): Promise<UserProfile> {
-  const email = user.email ? normalizeEmail(user.email) : '';
+  const email = getAuthenticatedOrgEmail(user);
   if (!isAllowedOrgEmail(email)) {
     throw new Error('כתובת האימייל אינה שייכת לדומיין הארגוני (@edu-haifa.org / @edu-haifa.org.il).');
   }
@@ -269,6 +317,30 @@ export async function createOrOpenDirectRoom(
     throw new Error('לא ניתן לפתוח שיחה אישית עם עצמך.');
   }
 
+  const rlCheck = checkUserActionAllowed({
+    uid: me.uid,
+    isStaff: isStaffRole(me.role),
+    action: 'room_create',
+  });
+  if (!rlCheck.allowed) {
+    if (rlCheck.shouldSuspend) {
+      const until = rlCheck.suspendedUntilMs || applyUserSuspension(me.uid);
+      void applyRemoteUserSuspension(me, until);
+    }
+    if (shouldWriteIncidentToDb(me.uid, rlCheck.incidentType || 'rate_limit')) {
+      void logFloodIncident(me, {
+        type: rlCheck.incidentType || 'rate_limit',
+        severity: rlCheck.shouldSuspend ? 'high' : 'warning',
+        action: 'room_create',
+        requestsInWindow: rlCheck.requestsInWindow,
+        windowSeconds: rlCheck.windowSeconds,
+        suspendedUntilMs: rlCheck.suspendedUntilMs,
+        reason: rlCheck.reason,
+      });
+    }
+    throw new Error(rlCheck.reason);
+  }
+
   const deterministicId = buildDirectRoomId(me.uid, peer.uid);
   let roomId = deterministicId;
 
@@ -328,6 +400,7 @@ export async function createOrOpenDirectRoom(
     });
 
     await batch.commit();
+    recordSuccessfulUserAction(me.uid);
     return roomId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `rooms/${roomId}`);
@@ -338,6 +411,30 @@ export async function createLanPairingRoom(
   me: UserProfile,
   customTitle?: string,
 ): Promise<{ roomId: string; code: string }> {
+  const rlCheck = checkUserActionAllowed({
+    uid: me.uid,
+    isStaff: isStaffRole(me.role),
+    action: 'room_create',
+  });
+  if (!rlCheck.allowed) {
+    if (rlCheck.shouldSuspend) {
+      const until = rlCheck.suspendedUntilMs || applyUserSuspension(me.uid);
+      void applyRemoteUserSuspension(me, until);
+    }
+    if (shouldWriteIncidentToDb(me.uid, rlCheck.incidentType || 'rate_limit')) {
+      void logFloodIncident(me, {
+        type: rlCheck.incidentType || 'rate_limit',
+        severity: rlCheck.shouldSuspend ? 'high' : 'warning',
+        action: 'room_create',
+        requestsInWindow: rlCheck.requestsInWindow,
+        windowSeconds: rlCheck.windowSeconds,
+        suspendedUntilMs: rlCheck.suspendedUntilMs,
+        reason: rlCheck.reason,
+      });
+    }
+    throw new Error(rlCheck.reason);
+  }
+
   let code = generateStationCode();
   for (let attempt = 0; attempt < 4; attempt++) {
     const existingCode = await getDoc(doc(db, 'stationCodes', code)).catch(() => null);
@@ -395,6 +492,7 @@ export async function createLanPairingRoom(
     });
 
     await batch.commit();
+    recordSuccessfulUserAction(me.uid);
     return { roomId, code };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `rooms/${roomId}`);
@@ -405,6 +503,30 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
   const code = sanitizeStationCode(rawCode);
   if (code.length !== LIMITS.STATION_CODE_LENGTH) {
     throw new Error('קוד התחנה חייב להכיל בדיוק 6 אותיות אנגליות או ספרות.');
+  }
+
+  const rlCheck = checkUserActionAllowed({
+    uid: me.uid,
+    isStaff: isStaffRole(me.role),
+    action: 'room_join',
+  });
+  if (!rlCheck.allowed) {
+    if (rlCheck.shouldSuspend) {
+      const until = rlCheck.suspendedUntilMs || applyUserSuspension(me.uid);
+      void applyRemoteUserSuspension(me, until);
+    }
+    if (shouldWriteIncidentToDb(me.uid, rlCheck.incidentType || 'rate_limit')) {
+      void logFloodIncident(me, {
+        type: rlCheck.incidentType || 'rate_limit',
+        severity: rlCheck.shouldSuspend ? 'high' : 'warning',
+        action: 'room_join',
+        requestsInWindow: rlCheck.requestsInWindow,
+        windowSeconds: rlCheck.windowSeconds,
+        suspendedUntilMs: rlCheck.suspendedUntilMs,
+        reason: rlCheck.reason,
+      });
+    }
+    throw new Error(rlCheck.reason);
   }
 
   let codeData: StationCodeDoc;
@@ -446,6 +568,7 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
       lastReadAt: serverTimestamp(),
     });
     await batch.commit();
+    recordSuccessfulUserAction(me.uid);
     return codeData.roomId;
   } catch (error) {
     const msg = error instanceof Error ? error.message.toLowerCase() : '';
@@ -582,8 +705,10 @@ export async function sendRoomMessage(
   const messageId = generateDocId('msg');
   const messageRef = doc(db, 'rooms', roomId, 'messages', messageId);
   const roomRef = doc(db, 'rooms', roomId);
+  const rateLimitRef = doc(db, 'rateLimits', me.uid);
 
   try {
+    const rlSnap = await getDoc(rateLimitRef).catch(() => null);
     const batch = writeBatch(db);
     batch.set(messageRef, {
       id: messageId,
@@ -604,9 +729,33 @@ export async function sendRoomMessage(
       lastMessageAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    if (rlSnap && rlSnap.exists()) {
+      batch.update(rateLimitRef, {
+        lastActionAt: serverTimestamp(),
+        lastActionType: 'message',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(rateLimitRef, {
+        uid: me.uid,
+        lastActionAt: serverTimestamp(),
+        suspendedUntil: serverTimestamp(),
+        lastActionType: 'message',
+        violationCount: 0,
+        updatedAt: serverTimestamp(),
+      });
+    }
     await batch.commit();
+    recordSuccessfulUserAction(me.uid);
     return messageId;
   } catch (error) {
+    const errCode = (error as { code?: string })?.code || '';
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (errCode === 'permission-denied' || msg.includes('permission')) {
+      throw new Error(
+        'הפעולה נחסמה על ידי מנגנון ההגנה מפני הצפה (מותר לשלוח בקשה אחת כל 10 שניות או שהמשתמש מושהה זמנית).',
+      );
+    }
     handleFirestoreError(error, OperationType.WRITE, `rooms/${roomId}/messages/${messageId}`);
   }
 }
@@ -1040,3 +1189,176 @@ export async function deleteSignal(roomId: string, signalId: string): Promise<vo
     // Cleanup is best-effort
   }
 }
+
+// ---------------------------------------------------------
+// Anti-Flood Protection, Suspensions, Gateway Block & Audit Log
+// ---------------------------------------------------------
+
+export interface LogFloodIncidentInput {
+  type: FloodIncidentType;
+  severity: FloodIncidentSeverity;
+  roomId?: string;
+  action: FloodIncidentAction;
+  requestsInWindow: number;
+  windowSeconds: number;
+  suspendedUntilMs?: number;
+  blockedUntilMs?: number;
+  reason: string;
+}
+
+export async function logFloodIncident(
+  me: UserProfile,
+  input: LogFloodIncidentInput,
+): Promise<string | null> {
+  const id = generateDocId('inc');
+  const sourceGroup = buildClientSourceGroup(me.domain, me.stationLabel);
+  const clientInfo = getCompactClientInfo();
+  const safeRole =
+    me.role === 'super_admin' ? 'super_admin' : me.role === 'teacher' ? 'teacher' : 'student';
+
+  try {
+    await setDoc(doc(db, 'floodIncidents', id), {
+      id,
+      type: input.type,
+      severity: input.severity,
+      uid: me.uid,
+      userName: sanitizeText(me.displayName, LIMITS.DISPLAY_NAME_MAX) || me.orgHandle,
+      userHandle: me.orgHandle,
+      userRole: safeRole,
+      roomId: sanitizeText(input.roomId || '', LIMITS.ID_MAX),
+      action: input.action,
+      sourceGroup,
+      clientInfo,
+      requestsInWindow: Math.max(0, Math.min(10000, Math.round(input.requestsInWindow))),
+      windowSeconds: Math.max(1, Math.min(3600, Math.round(input.windowSeconds))),
+      suspendedUntilMs: Math.max(0, Math.round(input.suspendedUntilMs ?? 0)),
+      blockedUntilMs: Math.max(0, Math.round(input.blockedUntilMs ?? 0)),
+      reason: sanitizeText(input.reason, LIMITS.INCIDENT_REASON_MAX) || 'זוהתה חריגת קצב או הצפה',
+      status: 'new',
+      createdAt: serverTimestamp(),
+      reviewedBy: '',
+      reviewedAt: serverTimestamp(),
+    });
+    return id;
+  } catch {
+    // Do not interrupt UX or amplify errors if incident logging transiently fails
+    return null;
+  }
+}
+
+export async function applyRemoteUserSuspension(
+  me: UserProfile,
+  suspendedUntilMs: number,
+): Promise<void> {
+  const rateLimitRef = doc(db, 'rateLimits', me.uid);
+  const targetMs = Math.max(Date.now() + 58_000, Math.min(suspendedUntilMs, Date.now() + 62_000));
+  try {
+    const snap = await getDoc(rateLimitRef).catch(() => null);
+    if (snap && snap.exists()) {
+      const existing = snap.data() as Partial<UserRateLimitDoc>;
+      const nextCount = Math.min(10000, (existing.violationCount ?? 0) + 1);
+      await updateDoc(rateLimitRef, {
+        suspendedUntil: Timestamp.fromMillis(targetMs),
+        lastActionType: 'suspension',
+        violationCount: nextCount,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(rateLimitRef, {
+        uid: me.uid,
+        lastActionAt: serverTimestamp(),
+        suspendedUntil: Timestamp.fromMillis(targetMs),
+        lastActionType: 'suspension',
+        violationCount: 1,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Local suspension remains enforced immediately even if offline/throttled
+  }
+}
+
+export async function liftUserSuspension(uid: string): Promise<void> {
+  const path = `rateLimits/${uid}`;
+  try {
+    await updateDoc(doc(db, 'rateLimits', uid), {
+      suspendedUntil: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function triggerGatewayBlock(
+  me: UserProfile,
+  reason: string,
+  incidentCountInWindow: number,
+  blockMs: number = ANTI_FLOOD_LIMITS.GATEWAY_BLOCK_MS,
+): Promise<number> {
+  const safeDuration = Math.max(60_000, Math.min(blockMs, 600_000));
+  const blockedUntilMs = Date.now() + safeDuration;
+  const sourceGroup = buildClientSourceGroup(me.domain, me.stationLabel);
+  const safeReason = sanitizeText(reason, LIMITS.INCIDENT_REASON_MAX) || 'זוהתה הצפת בקשות מבוא';
+  saveLocalGatewayBlock(blockedUntilMs, safeReason, sourceGroup);
+
+  try {
+    await setDoc(doc(db, 'systemProtection', 'gateway'), {
+      blocked: true,
+      blockedUntil: Timestamp.fromMillis(blockedUntilMs),
+      reason: safeReason,
+      sourceGroup,
+      incidentCountInWindow: Math.max(4, Math.min(10000, Math.round(incidentCountInWindow))),
+      triggeredBy: me.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Local gateway block remains active immediately; cooldown prevents malicious re-triggers
+  }
+  return blockedUntilMs;
+}
+
+export async function clearGatewayBlock(me: UserProfile): Promise<void> {
+  const sourceGroup = buildClientSourceGroup(me.domain, me.stationLabel);
+  saveLocalGatewayBlock(0, '', '');
+  const path = 'systemProtection/gateway';
+  try {
+    await setDoc(doc(db, 'systemProtection', 'gateway'), {
+      blocked: false,
+      blockedUntil: serverTimestamp(),
+      reason: 'שוחרר על ידי צוות חינוכי / מנהל על',
+      sourceGroup,
+      incidentCountInWindow: 0,
+      triggeredBy: me.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function markFloodIncidentReviewed(
+  me: UserProfile,
+  incidentId: string,
+): Promise<void> {
+  const path = `floodIncidents/${incidentId}`;
+  try {
+    await updateDoc(doc(db, 'floodIncidents', incidentId), {
+      status: 'reviewed',
+      reviewedBy: me.uid,
+      reviewedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFloodIncident(incidentId: string): Promise<void> {
+  const path = `floodIncidents/${incidentId}`;
+  try {
+    await deleteDoc(doc(db, 'floodIncidents', incidentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

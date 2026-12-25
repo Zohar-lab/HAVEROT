@@ -720,6 +720,197 @@
         "reviewedBy",
         "reviewedAt"
       ]
+    },
+    "UserRateLimit": {
+      "title": "UserRateLimit",
+      "description": "Server-enforced per-user rate-limiting (1 request / 10s) and 1-minute suspension state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastActionAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "suspendedUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastActionType": {
+          "type": "string",
+          "enum": ["message", "room_create", "room_join", "feedback", "teacher_request", "suspension"]
+        },
+        "violationCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "lastActionAt", "suspendedUntil", "lastActionType", "violationCount", "updatedAt"]
+    },
+    "GatewayProtection": {
+      "title": "GatewayProtection",
+      "description": "Temporary gateway / address-group block state triggered when aggregate flood exceeds classroom capacity (30 students).",
+      "type": "object",
+      "properties": {
+        "blocked": {
+          "type": "boolean"
+        },
+        "blockedUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "sourceGroup": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "incidentCountInWindow": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "triggeredBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["blocked", "blockedUntil", "reason", "sourceGroup", "incidentCountInWindow", "triggeredBy", "updatedAt"]
+    },
+    "FloodIncident": {
+      "title": "FloodIncident",
+      "description": "Exact audit log of rate-limit, spam sequence, Enter flood, user suspension, and gateway block incidents.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["rate_limit", "char_spam", "enter_flood", "user_suspension", "gateway_flood_block"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["warning", "high", "critical"]
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "userHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "userRole": {
+          "type": "string",
+          "enum": ["super_admin", "teacher", "student"]
+        },
+        "roomId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "action": {
+          "type": "string",
+          "enum": ["message", "room_create", "room_join", "enter_key", "text_input", "feedback", "teacher_request", "gateway"]
+        },
+        "sourceGroup": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "clientInfo": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "requestsInWindow": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "windowSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "suspendedUntilMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blockedUntilMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "severity",
+        "uid",
+        "userName",
+        "userHandle",
+        "userRole",
+        "roomId",
+        "action",
+        "sourceGroup",
+        "clientInfo",
+        "requestsInWindow",
+        "windowSeconds",
+        "suspendedUntilMs",
+        "blockedUntilMs",
+        "reason",
+        "status",
+        "createdAt",
+        "reviewedBy",
+        "reviewedAt"
+      ]
     }
   },
   "firestore": {
@@ -758,6 +949,18 @@
     "/moderationAlerts/{alertId}": {
       "schema": { "$ref": "#/entities/ModerationAlert" },
       "description": "Alerts delivered exclusively to teachers and the Super Admin."
+    },
+    "/rateLimits/{userId}": {
+      "schema": { "$ref": "#/entities/UserRateLimit" },
+      "description": "Server-enforced per-user 10-second rate limit and 1-minute suspension records."
+    },
+    "/systemProtection/{docId}": {
+      "schema": { "$ref": "#/entities/GatewayProtection" },
+      "description": "Gateway temporary block status for classroom-level flood protection."
+    },
+    "/floodIncidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/FloodIncident" },
+      "description": "Exact audit trail of flood, rate-limit, spam, suspension, and gateway block incidents."
     },
     "/rooms/{roomId}": {
       "schema": { "$ref": "#/entities/Room" },

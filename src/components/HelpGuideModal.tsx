@@ -17,7 +17,7 @@ import {
   type HelpTopicId,
 } from '../data/helpContent';
 import { stripNiqqud } from '../data/symbolNiqqud';
-import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
+import { stopSpeech, useHebrewSpeech } from '../hooks/useHebrewSpeech';
 
 interface HelpGuideModalProps {
   open: boolean;
@@ -43,7 +43,10 @@ export function HelpGuideModal({
   const { speak } = useHebrewSpeech();
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      stopSpeech();
+      return;
+    }
     if (initialTopicId) {
       const targetAud = resolveTopicAudience(initialTopicId, defaultAudience);
       setAudience(targetAud);
@@ -54,6 +57,12 @@ export function HelpGuideModal({
     }
     setSearchQuery('');
   }, [open, initialTopicId, defaultAudience]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   // Smoothly scroll focused topic into view when opened via (i) or index click
   useEffect(() => {
@@ -199,6 +208,7 @@ export function HelpGuideModal({
               role="tab"
               aria-selected={audience === 'student'}
               onClick={() => {
+                stopSpeech();
                 setAudience('student');
                 setActiveTopicId(null);
               }}
@@ -216,6 +226,7 @@ export function HelpGuideModal({
               role="tab"
               aria-selected={audience === 'teacher'}
               onClick={() => {
+                stopSpeech();
                 setAudience('teacher');
                 setActiveTopicId(null);
               }}

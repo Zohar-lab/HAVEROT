@@ -11,6 +11,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { stopSpeech } from '../hooks/useHebrewSpeech';
 import { LicenseBadges } from './LicenseBadges';
 
 interface AboutModalProps {
@@ -33,13 +34,22 @@ export function AboutModal({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      stopSpeech();
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   if (!open) return null;
 

@@ -31,6 +31,12 @@ interface UseLanPeerResult {
 const CHANNEL_NAME = 'kesher-haifa-lan';
 
 /**
+ * Global kill-switch for WebRTC P2P DataChannel connectivity.
+ * Kept in code for future re-enablement; set to true to restore P2P.
+ */
+export const P2P_ENABLED = false;
+
+/**
  * Establishes a real WebRTC DataChannel directly over the local network (host ICE candidates only).
  * Firestore signals are used strictly for the initial SDP/ICE handshake.
  */
@@ -171,7 +177,7 @@ export function useLanPeer({
     setIceState('new');
     processedSignalsRef.current.clear();
 
-    if (!authReady || !roomId || !myUid || !peerUid) return;
+    if (!P2P_ENABLED || !authReady || !roomId || !myUid || !peerUid) return;
 
     const signalsQuery = query(
       collection(db, 'rooms', roomId, 'signals'),
@@ -237,6 +243,10 @@ export function useLanPeer({
   }, [authReady, roomId, myUid, peerUid, closeConnection, ensurePeerConnection, flushCandidates]);
 
   const connect = useCallback(async () => {
+    if (!P2P_ENABLED) {
+      setStatus('unavailable');
+      return;
+    }
     if (!roomId || !myUid || !peerUid) return;
     if (typeof RTCPeerConnection === 'undefined') {
       setStatus('unavailable');
@@ -259,7 +269,7 @@ export function useLanPeer({
 
   const disconnect = useCallback(
     async (notifyPeer = true) => {
-      if (notifyPeer && roomId && myUid && peerUid) {
+      if (P2P_ENABLED && notifyPeer && roomId && myUid && peerUid) {
         await sendSignal(roomId, myUid, peerUid, 'hangup', { reason: 'user' });
       }
       closeConnection();
@@ -269,6 +279,7 @@ export function useLanPeer({
   );
 
   const sendPacket = useCallback((packet: P2PDirectPacket): boolean => {
+    if (!P2P_ENABLED) return false;
     const channel = dcRef.current;
     if (!channel || channel.readyState !== 'open') return false;
     try {

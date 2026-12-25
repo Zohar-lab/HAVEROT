@@ -50,8 +50,8 @@ import {
   WORD_TO_EMOJI,
 } from '../data/symbols';
 import { getDisplaySentence, getDisplayWord } from '../data/symbolNiqqud';
-import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
-import { useLanPeer } from '../hooks/useLanPeer';
+import { stopSpeech, useHebrewSpeech } from '../hooks/useHebrewSpeech';
+import { P2P_ENABLED, useLanPeer } from '../hooks/useLanPeer';
 import { useRoomEncryption } from '../hooks/useRoomEncryption';
 import { decryptRoomPayload } from '../lib/crypto';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -61,28 +61,50 @@ import {
   findBlockedMatches,
 } from '../lib/moderation';
 import {
+  applyUserSuspension,
+  checkUserActionAllowed,
+  clearLocalUserSuspension,
+  detectTextSpam,
+  formatCountdown,
+  getUserCooldownStatus,
+  registerEnterPress,
+  saveLocalGatewayBlock,
+  shouldWriteIncidentToDb,
+  syncRemoteRateLimitState,
+} from '../lib/antiFlood';
+import {
+  applyRemoteUserSuspension,
   approveRoom,
+  clearGatewayBlock,
   closeAndWipeRoom,
   createModerationAlert,
   deleteRoomMessage,
   isStaffRole,
+  logFloodIncident,
   markMemberRead,
   sendRoomMessage,
+  triggerGatewayBlock,
   updateUserStationLabel,
 } from '../lib/workspaceService';
-import { formatOrgAddress, LIMITS, sanitizeStationCode } from '../lib/validation';
+import { ANTI_FLOOD_LIMITS, formatOrgAddress, LIMITS, sanitizeStationCode } from '../lib/validation';
 import type {
   DecryptedMessage,
   EncryptedPayload,
+  FeedbackSource,
+  FloodIncidentAction,
+  FloodIncidentDoc,
+  FloodIncidentSeverity,
+  FloodIncidentType,
+  GatewayProtectionDoc,
   MessageDoc,
   ModerationAlertDoc,
   ModerationConfigDoc,
-  FeedbackSource,
   P2PDirectPacket,
   RoomDoc,
   RoomMemberDoc,
   SymbolToken,
   UserProfile,
+  UserRateLimitDoc,
 } from '../types';
 import {
   clearLearnedHabits,
@@ -94,6 +116,7 @@ import {
 import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
 import { AdminPanelModal } from './AdminPanelModal';
+import { FloodAlertModal } from './FloodAlertModal';
 import { HelpGuideModal } from './HelpGuideModal';
 import { InfoHelpButton } from './InfoHelpButton';
 import { LicenseBadges } from './LicenseBadges';
@@ -168,7 +191,7 @@ export function WorkspaceShell({
   const [modalInitialCode, setModalInitialCode] = useState('');
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState<
-    'approvals' | 'alerts' | 'words' | 'teachers' | 'feedback'
+    'approvals' | 'alerts' | 'security' | 'words' | 'teachers' | 'feedback'
   >('approvals');
   const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
@@ -182,6 +205,24 @@ export function WorkspaceShell({
   const [pendingTeacherRequestsCount, setPendingTeacherRequestsCount] = useState(0);
   const [newFeedbackCount, setNewFeedbackCount] = useState(0);
   const [habitVersion, setHabitVersion] = useState(0);
+
+  // Anti-flood protection state (1 req / 10s, 1-min suspension, gateway shield & incident log)
+  const [remoteRateLimit, setRemoteRateLimit] = useState<{
+    lastActionAtMs: number;
+    suspendedUntilMs: number;
+  }>({ lastActionAtMs: 0, suspendedUntilMs: 0 });
+  const [gatewayState, setGatewayState] = useState<GatewayProtectionDoc | null>(null);
+  const [floodIncidents, setFloodIncidents] = useState<FloodIncidentDoc[]>([]);
+  const [staffIncidentPopup, setStaffIncidentPopup] = useState<FloodIncidentDoc | null>(null);
+  const [floodModal, setFloodModal] = useState<{
+    open: boolean;
+    kind: 'suspension' | 'gateway' | 'rate_limit';
+    reason: string;
+  }>({ open: false, kind: 'rate_limit', reason: '' });
+  const [floodTick, setFloodTick] = useState(() => Date.now());
+  const initialIncidentsLoadedRef = useRef(false);
+  const seenIncidentIdsRef = useRef<Set<string>>(new Set());
+  const autoGatewayTriggeredRef = useRef(0);
 
   const openHelp = useCallback((topicId?: HelpTopicId) => {
     setHelpTopic(topicId ?? null);
@@ -208,7 +249,13 @@ export function WorkspaceShell({
   const initialAlertsLoadedRef = useRef(false);
   const seenAlertIdsRef = useRef<Set<string>>(new Set());
 
-  const { speechEnabled, toggleSpeech, speak } = useHebrewSpeech();
+  const { speechEnabled, toggleSpeech, speak, isActive: isSpeechActive } = useHebrewSpeech();
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -263,8 +310,32 @@ export function WorkspaceShell({
     [isStaff, alerts],
   );
 
+  const newFloodIncidentsCount = useMemo(
+    () => (isStaff ? floodIncidents.filter((i) => i.status === 'new').length : 0),
+    [isStaff, floodIncidents],
+  );
+
   const staffBadgeCount =
-    pendingRoomsCount + newAlertsCount + pendingTeacherRequestsCount + newFeedbackCount;
+    pendingRoomsCount +
+    newAlertsCount +
+    newFloodIncidentsCount +
+    pendingTeacherRequestsCount +
+    newFeedbackCount;
+
+  const remoteGatewayBlockedUntilMs = gatewayState?.blocked
+    ? (gatewayState.blockedUntil?.toMillis?.() ?? 0)
+    : 0;
+  const cooldownStatus = getUserCooldownStatus(
+    me.uid,
+    remoteRateLimit.suspendedUntilMs,
+    remoteRateLimit.lastActionAtMs,
+    remoteGatewayBlockedUntilMs,
+    floodTick,
+  );
+  const isUserSuspended = cooldownStatus.suspendedRemainingMs > 0;
+  const isCooldownActive = cooldownStatus.cooldownRemainingMs > 0;
+  const isGatewayBlocked = cooldownStatus.gatewayRemainingMs > 0;
+  const isGatewayBlockedForMe = !isStaff && isGatewayBlocked;
 
   const isPrefixTyping = !/\s$/.test(manualText) && manualText.trim().length > 0;
   const composerWords = useMemo(
@@ -453,6 +524,179 @@ export function WorkspaceShell({
     );
     return unsubscribe;
   }, [isStaff, showToast]);
+
+  // Live per-user rate limit & suspension sync (lets teacher lift suspension instantly)
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      doc(db, 'rateLimits', me.uid),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Partial<UserRateLimitDoc>;
+        const lastMs = data.lastActionAt?.toMillis?.() ?? 0;
+        const suspMs = data.suspendedUntil?.toMillis?.() ?? 0;
+        setRemoteRateLimit({ lastActionAtMs: lastMs, suspendedUntilMs: suspMs });
+        syncRemoteRateLimitState(me.uid, lastMs, suspMs);
+        if (suspMs <= Date.now()) {
+          clearLocalUserSuspension(me.uid);
+        }
+        setFloodTick(Date.now());
+      },
+      () => {
+        // Non-fatal fallback
+      },
+    );
+    return unsubscribe;
+  }, [me.uid]);
+
+  // Live gateway flood protection state
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      doc(db, 'systemProtection', 'gateway'),
+      (snap) => {
+        if (!snap.exists()) {
+          setGatewayState(null);
+          saveLocalGatewayBlock(0, '', '');
+          return;
+        }
+        const data = snap.data() as GatewayProtectionDoc;
+        setGatewayState(data);
+        const untilMs = data.blocked ? (data.blockedUntil?.toMillis?.() ?? 0) : 0;
+        saveLocalGatewayBlock(untilMs, data.reason || '', data.sourceGroup || '');
+        setFloodTick(Date.now());
+      },
+      () => {
+        // Non-fatal fallback
+      },
+    );
+    return unsubscribe;
+  }, []);
+
+  // Staff-only live subscription for flood incidents + popup alerts + auto gateway shield
+  useEffect(() => {
+    if (!isStaff) {
+      setFloodIncidents([]);
+      setStaffIncidentPopup(null);
+      initialIncidentsLoadedRef.current = false;
+      seenIncidentIdsRef.current.clear();
+      return;
+    }
+    const q = query(collection(db, 'floodIncidents'), limit(80));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as FloodIncidentDoc);
+        list.sort((a, b) => {
+          const ta = a.createdAt?.toMillis?.() ?? 0;
+          const tb = b.createdAt?.toMillis?.() ?? 0;
+          return tb - ta;
+        });
+
+        const now = Date.now();
+        if (initialIncidentsLoadedRef.current) {
+          for (const item of list) {
+            if (item.status === 'new' && !seenIncidentIdsRef.current.has(item.id)) {
+              setStaffIncidentPopup(item);
+              showToast(
+                item.type === 'gateway_flood_block'
+                  ? 'התראת חירום: הופעלה חסימת מבוא זמנית!'
+                  : `התראת הצפה מ-${item.userName}`,
+              );
+              break;
+            }
+          }
+        }
+
+        // Auto-escalate to temporary gateway block if 4+ flood incidents arrive within 60 seconds
+        const recentCount = list.filter((inc) => {
+          const t = inc.createdAt?.toMillis?.() ?? 0;
+          return inc.type !== 'gateway_flood_block' && t > 0 && now - t <= ANTI_FLOOD_LIMITS.GATEWAY_INCIDENT_WINDOW_MS;
+        }).length;
+
+        if (
+          recentCount >= ANTI_FLOOD_LIMITS.GATEWAY_INCIDENT_THRESHOLD &&
+          !isGatewayBlocked &&
+          now - autoGatewayTriggeredRef.current > ANTI_FLOOD_LIMITS.GATEWAY_BLOCK_MS
+        ) {
+          autoGatewayTriggeredRef.current = now;
+          const reason = `זוהו ${recentCount} אירועי הצפה בתוך דקה (קיבולת כיתה: עד ${ANTI_FLOOD_LIMITS.CLASS_MAX_STUDENTS} תלמידים) — הופעלה חסימת מבוא זמנית ל-2 דקות`;
+          void triggerGatewayBlock(me, reason, recentCount, ANTI_FLOOD_LIMITS.GATEWAY_BLOCK_MS).then(
+            (blockedUntilMs) => {
+              void logFloodIncident(me, {
+                type: 'gateway_flood_block',
+                severity: 'critical',
+                action: 'gateway',
+                requestsInWindow: recentCount,
+                windowSeconds: Math.round(ANTI_FLOOD_LIMITS.GATEWAY_INCIDENT_WINDOW_MS / 1000),
+                blockedUntilMs,
+                reason,
+              });
+            },
+          );
+        }
+
+        seenIncidentIdsRef.current = new Set(list.map((i) => i.id));
+        initialIncidentsLoadedRef.current = true;
+        setFloodIncidents(list);
+      },
+      () => {
+        // Non-fatal fallback
+      },
+    );
+    return unsubscribe;
+  }, [isStaff, isGatewayBlocked, me, showToast]);
+
+  // Countdown ticker runs ONLY while cooldown, suspension, or gateway block is active
+  useEffect(() => {
+    if (!isCooldownActive && !isUserSuspended && !isGatewayBlocked) return;
+    const timer = window.setInterval(() => setFloodTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isCooldownActive, isUserSuspended, isGatewayBlocked]);
+
+  const reportAndShowFloodEvent = useCallback(
+    (params: {
+      type: FloodIncidentType;
+      severity: FloodIncidentSeverity;
+      action: FloodIncidentAction;
+      reason: string;
+      requestsInWindow: number;
+      windowSeconds: number;
+      suspendUser?: boolean;
+      suspendedUntilMs?: number;
+      modalKind: 'suspension' | 'gateway' | 'rate_limit';
+    }) => {
+      const now = Date.now();
+      let finalSuspMs = params.suspendedUntilMs ?? 0;
+      if (params.suspendUser && finalSuspMs <= now) {
+        finalSuspMs = applyUserSuspension(me.uid, now);
+      }
+
+      setFloodTick(now);
+      setFloodModal({
+        open: true,
+        kind: params.modalKind,
+        reason: params.reason,
+      });
+
+      if (params.suspendUser && finalSuspMs > now) {
+        void applyRemoteUserSuspension(me, finalSuspMs);
+      }
+
+      if (shouldWriteIncidentToDb(me.uid, params.type, now)) {
+        void logFloodIncident(me, {
+          type: params.type,
+          severity: params.severity,
+          roomId: activeRoom?.roomId || '',
+          action: params.action,
+          requestsInWindow: params.requestsInWindow,
+          windowSeconds: params.windowSeconds,
+          suspendedUntilMs: finalSuspMs,
+          blockedUntilMs: params.modalKind === 'gateway' ? remoteGatewayBlockedUntilMs : 0,
+          reason: params.reason,
+        });
+      }
+    },
+    [activeRoom?.roomId, me, remoteGatewayBlockedUntilMs],
+  );
 
   useEffect(() => {
     if (me.role !== 'super_admin') {
@@ -666,6 +910,7 @@ export function WorkspaceShell({
   }, [isStaff, me.uid]);
 
   const handleSignOutClick = useCallback(() => {
+    stopSpeech();
     if (isStaff && openRoomsForTeacherRef.current.length > 0) {
       const roomsToClose = [...openRoomsForTeacherRef.current];
       void Promise.allSettled(roomsToClose.map((r) => closeAndWipeRoom(r, me.uid))).finally(() => {
@@ -791,6 +1036,40 @@ export function WorkspaceShell({
       return;
     }
 
+    // Anti-flood protection: gateway block, 1-min suspension, spam sequence & hard 1 req / 10s cap
+    const floodCheck = checkUserActionAllowed({
+      uid: me.uid,
+      isStaff,
+      action: 'message',
+      remoteSuspendedUntilMs: remoteRateLimit.suspendedUntilMs,
+      remoteLastActionAtMs: remoteRateLimit.lastActionAtMs,
+      remoteGatewayBlockedUntilMs,
+      textToCheck: fullText,
+    });
+    if (!floodCheck.allowed) {
+      const modalKind =
+        floodCheck.code === 'gateway_blocked'
+          ? 'gateway'
+          : floodCheck.code === 'suspended' || floodCheck.code === 'spam'
+            ? 'suspension'
+            : 'rate_limit';
+      const severity: FloodIncidentSeverity =
+        modalKind === 'gateway' ? 'critical' : modalKind === 'suspension' ? 'high' : 'warning';
+      setSendError(floodCheck.reason);
+      reportAndShowFloodEvent({
+        type: floodCheck.incidentType || 'rate_limit',
+        severity,
+        action: 'message',
+        reason: floodCheck.reason,
+        requestsInWindow: floodCheck.requestsInWindow,
+        windowSeconds: floodCheck.windowSeconds,
+        suspendUser: floodCheck.shouldSuspend,
+        suspendedUntilMs: floodCheck.suspendedUntilMs,
+        modalKind,
+      });
+      return;
+    }
+
     // Check offensive / violent language filter before encryption & sending
     const matchedWords = findBlockedMatches(fullText, moderationWords);
     if (matchedWords.length > 0) {
@@ -816,6 +1095,7 @@ export function WorkspaceShell({
     try {
       const mode = p2pStatus === 'connected' ? 'lan_p2p' : 'cloud';
       const id = await sendRoomMessage(activeRoom.roomId, me, aesKey, fullText, mode, combinedTokens);
+      setFloodTick(Date.now());
       if (mode === 'lan_p2p') {
         sendPacket({ type: 'message_hint', ts: Date.now(), messageId: id });
       }
@@ -841,12 +1121,50 @@ export function WorkspaceShell({
   const handleManualKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      const enterCheck = registerEnterPress(me.uid);
+      if (enterCheck.flooded) {
+        const reason = `זוהתה הצפת מקש Enter (${enterCheck.count} לחיצות ב-3 שניות) — המשתמש הושהה לדקה`;
+        setSendError(reason);
+        reportAndShowFloodEvent({
+          type: 'enter_flood',
+          severity: 'high',
+          action: 'enter_key',
+          reason,
+          requestsInWindow: enterCheck.count,
+          windowSeconds: Math.round(ANTI_FLOOD_LIMITS.ENTER_FLOOD_WINDOW_MS / 1000),
+          suspendUser: true,
+          suspendedUntilMs: enterCheck.suspendedUntilMs,
+          modalKind: 'suspension',
+        });
+        return;
+      }
       void submitMessage();
     }
   };
 
   const handleManualChange = (val: string) => {
-    setManualText(val.slice(0, LIMITS.MESSAGE_TEXT_MAX));
+    const sliced = val.slice(0, LIMITS.MESSAGE_TEXT_MAX);
+    // Catch extreme live repeated-character bursts immediately (8+ identical chars in a row)
+    if (!isUserSuspended && sliced.length > manualText.length) {
+      const liveSpam = detectTextSpam(sliced, 'live');
+      if (liveSpam.isSpam) {
+        setManualText('');
+        const reason = `${liveSpam.reason} — המשתמש הושהה לדקה`;
+        setSendError(reason);
+        reportAndShowFloodEvent({
+          type: 'char_spam',
+          severity: 'high',
+          action: 'text_input',
+          reason,
+          requestsInWindow: 1,
+          windowSeconds: Math.round(ANTI_FLOOD_LIMITS.USER_SUSPENSION_MS / 1000),
+          suspendUser: true,
+          modalKind: 'suspension',
+        });
+        return;
+      }
+    }
+    setManualText(sliced);
     if (p2pStatus === 'connected') {
       const now = Date.now();
       if (now - lastTypingSentRef.current > 1200) {
@@ -1021,20 +1339,24 @@ export function WorkspaceShell({
                   type="button"
                   onClick={() => {
                     setAdminInitialTab(
-                      newAlertsCount > 0
-                        ? 'alerts'
-                        : pendingTeacherRequestsCount > 0 && me.role === 'super_admin'
-                          ? 'teachers'
-                          : newFeedbackCount > 0 && me.role === 'super_admin'
-                            ? 'feedback'
-                            : 'approvals',
+                      newFloodIncidentsCount > 0
+                        ? 'security'
+                        : newAlertsCount > 0
+                          ? 'alerts'
+                          : pendingTeacherRequestsCount > 0 && me.role === 'super_admin'
+                            ? 'teachers'
+                            : newFeedbackCount > 0 && me.role === 'super_admin'
+                              ? 'feedback'
+                              : 'approvals',
                     );
                     setAdminOpen(true);
                   }}
                   className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Shield className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">ניהול ובקרה</span>
+                  <span className="hidden sm:inline">
+                    {me.role === 'super_admin' ? 'ניהול על' : 'ניהול ובקרה'}
+                  </span>
                   {staffBadgeCount > 0 && (
                     <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums">
                       {staffBadgeCount}
@@ -1157,6 +1479,79 @@ export function WorkspaceShell({
         </div>
       </header>
 
+      {/* Gateway Flood Block Banner (visible to all while active; instant unlock for staff) */}
+      {isGatewayBlocked && (
+        <div
+          role="alert"
+          className="bg-[#FDF2F4] border-b border-[#EBC0CA] px-3 sm:px-6 py-2.5"
+        >
+          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-[#5C1F2F] font-semibold">
+              <AlertTriangle className="w-4 h-4 text-[#B3435E] shrink-0" />
+              <span>
+                {isStudent
+                  ? `הַשִּׂיחָה נֶעֶצְרָה לִזְמַן קָצָר עֵקֶב הַרְבֵּה הוֹדָעוֹת (${formatCountdown(cooldownStatus.gatewayRemainingMs)}).`
+                  : `חסימת מבוא זמנית פעילה (${formatCountdown(cooldownStatus.gatewayRemainingMs)}) · ${gatewayState?.reason || 'זוהתה הצפת בקשות'}`}
+              </span>
+            </div>
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => void clearGatewayBlock(me)}
+                className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                שחרר חסימת מבוא
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Teacher & Super Admin live Flood Incident Popup Banner */}
+      {isStaff && staffIncidentPopup && (
+        <div
+          role="alertdialog"
+          aria-label="התראת הצפה חדשה"
+          className="fixed top-16 left-4 right-4 sm:left-6 sm:right-auto sm:max-w-md z-[60] bg-white border-2 border-rose-300 rounded-2xl shadow-2xl p-4 space-y-2.5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#5C1F2F]">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>
+                {staffIncidentPopup.type === 'gateway_flood_block'
+                  ? 'התראת חירום: חסימת מבוא הופעלה'
+                  : `התראת הצפה: ${staffIncidentPopup.userName}`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStaffIncidentPopup(null)}
+              aria-label="סגור התראת הצפה"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-700 leading-relaxed">{staffIncidentPopup.reason}</p>
+          <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-500">
+            <span className="font-mono" dir="ltr">
+              {staffIncidentPopup.sourceGroup}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setStaffIncidentPopup(null);
+                setAdminInitialTab('security');
+                setAdminOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+            >
+              צפה ביומן האירועים
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Balanced Workspace Grid */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         {/* Conversation & Sentence Builder Column */}
@@ -1247,7 +1642,7 @@ export function WorkspaceShell({
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              {activeRoom && activeRoom.status === 'active' && peerUid && (
+              {P2P_ENABLED && activeRoom && activeRoom.status === 'active' && peerUid && (
                 <>
                   <button
                     type="button"
@@ -1267,11 +1662,6 @@ export function WorkspaceShell({
                         ? 'מתחבר...'
                         : 'חבר LAN'}
                   </button>
-                  <InfoHelpButton
-                    topicId="lan-connect"
-                    onOpenHelp={openHelp}
-                    label="הסבר על חיבור LAN ישיר"
-                  />
                 </>
               )}
               {activeRoom ? (
@@ -1697,11 +2087,23 @@ export function WorkspaceShell({
                     !canSendInRoom ||
                     !e2eeReady ||
                     sending ||
+                    isGatewayBlockedForMe ||
+                    isUserSuspended ||
                     (composerTokens.length === 0 && !manualText.trim())
                   }
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white font-semibold text-xs sm:text-sm cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  {isStudent ? 'שְׁלַח' : 'שלח'}
+                  {isUserSuspended
+                    ? isStudent
+                      ? `מֻשְׁהֶה (${formatCountdown(cooldownStatus.suspendedRemainingMs)})`
+                      : `מושהה (${formatCountdown(cooldownStatus.suspendedRemainingMs)})`
+                    : isCooldownActive
+                      ? isStudent
+                        ? `הַמְתֵּן ${formatCountdown(cooldownStatus.cooldownRemainingMs)}`
+                        : `המתן ${formatCountdown(cooldownStatus.cooldownRemainingMs)}`
+                      : isStudent
+                        ? 'שְׁלַח'
+                        : 'שלח'}
                   <Send className="w-3.5 h-3.5 -scale-x-100 shrink-0" />
                 </button>
               </div>
@@ -2014,7 +2416,10 @@ export function WorkspaceShell({
         initialTab={modalInitialTab}
         initialCode={modalInitialCode}
         me={me}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          stopSpeech();
+          setModalOpen(false);
+        }}
         onRoomOpened={(roomId) => {
           setActiveRoomId(roomId);
           setRoomsDrawerOpen(false);
@@ -2038,10 +2443,15 @@ export function WorkspaceShell({
           me={me}
           allRooms={allManagedRooms}
           alerts={alerts}
+          floodIncidents={floodIncidents}
+          gatewayState={gatewayState}
           configuredWords={moderationWords}
           hasCustomConfig={hasCustomModConfig}
           blockSending={blockSending}
-          onClose={() => setAdminOpen(false)}
+          onClose={() => {
+            stopSpeech();
+            setAdminOpen(false);
+          }}
           onOpenRoom={(roomId) => setActiveRoomId(roomId)}
           onNotify={showToast}
         />
@@ -2052,7 +2462,10 @@ export function WorkspaceShell({
         open={helpOpen}
         defaultAudience={isStudent ? 'student' : 'teacher'}
         initialTopicId={helpTopic}
-        onClose={() => setHelpOpen(false)}
+        onClose={() => {
+          stopSpeech();
+          setHelpOpen(false);
+        }}
         onOpenAbout={() => setAboutOpen(true)}
         onOpenFeedback={
           isStaff
@@ -2068,7 +2481,10 @@ export function WorkspaceShell({
       <AboutModal
         open={aboutOpen}
         isStudent={isStudent}
-        onClose={() => setAboutOpen(false)}
+        onClose={() => {
+          stopSpeech();
+          setAboutOpen(false);
+        }}
         onOpenGuide={() => openHelp('getting-started')}
         onOpenFeedback={
           isStaff
@@ -2085,7 +2501,10 @@ export function WorkspaceShell({
         open={feedbackOpen}
         me={me}
         source={feedbackSource}
-        onClose={() => setFeedbackOpen(false)}
+        onClose={() => {
+          stopSpeech();
+          setFeedbackOpen(false);
+        }}
         onSubmitted={() => showToast('תודה! המשוב נשלח למסוף הניהול')}
       />
 
@@ -2094,7 +2513,10 @@ export function WorkspaceShell({
         open={teacherReqOpen}
         me={me}
         userEmail={userEmail}
-        onClose={() => setTeacherReqOpen(false)}
+        onClose={() => {
+          stopSpeech();
+          setTeacherReqOpen(false);
+        }}
         onSubmitted={() => showToast('בקשת הגישה נשלחה לאישור מנהל העל')}
       />
 
@@ -2104,7 +2526,26 @@ export function WorkspaceShell({
         mode="view"
         isStaff={isStaff}
         displayName={me.displayName}
-        onClose={() => setTermsOpen(false)}
+        onClose={() => {
+          stopSpeech();
+          setTermsOpen(false);
+        }}
+      />
+
+      {/* User-facing Flood / Rate-Limit / 1-Minute Suspension Alert Modal */}
+      <FloodAlertModal
+        open={floodModal.open}
+        kind={floodModal.kind}
+        isStudent={isStudent}
+        reason={floodModal.reason}
+        remainingMs={
+          floodModal.kind === 'gateway'
+            ? cooldownStatus.gatewayRemainingMs
+            : floodModal.kind === 'suspension'
+              ? cooldownStatus.suspendedRemainingMs
+              : cooldownStatus.cooldownRemainingMs
+        }
+        onClose={() => setFloodModal((prev) => ({ ...prev, open: false }))}
       />
 
       {/* Clean subtle toast */}
@@ -2112,7 +2553,9 @@ export function WorkspaceShell({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold pointer-events-none"
+          className={`fixed left-1/2 -translate-x-1/2 z-[65] bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold pointer-events-none transition-all ${
+            isSpeechActive ? 'bottom-20' : 'bottom-5'
+          }`}
         >
           {toast}
         </div>

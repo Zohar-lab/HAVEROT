@@ -36,11 +36,14 @@ import {
   removeTeacher,
   saveModerationConfig,
 } from '../lib/workspaceService';
+import { SecurityIncidentsTab } from './SecurityIncidentsTab';
 import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_SOURCE_LABELS,
 } from './TeacherFeedbackModal';
 import type {
+  FloodIncidentDoc,
+  GatewayProtectionDoc,
   ModerationAlertDoc,
   RoomDoc,
   TeacherDoc,
@@ -49,7 +52,7 @@ import type {
   UserProfile,
 } from '../types';
 
-type AdminTab = 'approvals' | 'alerts' | 'words' | 'teachers' | 'feedback';
+type AdminTab = 'approvals' | 'alerts' | 'security' | 'words' | 'teachers' | 'feedback';
 
 interface AdminPanelModalProps {
   open: boolean;
@@ -57,6 +60,8 @@ interface AdminPanelModalProps {
   me: UserProfile;
   allRooms: RoomDoc[];
   alerts: ModerationAlertDoc[];
+  floodIncidents: FloodIncidentDoc[];
+  gatewayState: GatewayProtectionDoc | null;
   configuredWords: string[];
   hasCustomConfig: boolean;
   blockSending: boolean;
@@ -85,6 +90,8 @@ export function AdminPanelModal({
   me,
   allRooms,
   alerts,
+  floodIncidents,
+  gatewayState,
   configuredWords,
   hasCustomConfig,
   blockSending,
@@ -498,6 +505,24 @@ export function AdminPanelModal({
               {newAlertsCount > 0 && (
                 <span className="px-1.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-md tabular-nums">
                   {newAlertsCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('security')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'security'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5" />
+              הגנה ואירועים
+              {floodIncidents.filter((i) => i.status === 'new').length > 0 && (
+                <span className="px-1.5 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-md tabular-nums">
+                  {floodIncidents.filter((i) => i.status === 'new').length}
                 </span>
               )}
             </button>
@@ -1339,6 +1364,16 @@ export function AdminPanelModal({
                 </div>
               )}
             </div>
+          )}
+
+          {tab === 'security' && (
+            <SecurityIncidentsTab
+              me={me}
+              incidents={floodIncidents}
+              gatewayState={gatewayState}
+              onNotify={onNotify}
+              onError={setPanelError}
+            />
           )}
         </div>
       </div>

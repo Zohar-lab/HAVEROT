@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { stopSpeech } from '../hooks/useHebrewSpeech';
 import { LicenseBadges } from './LicenseBadges';
 
 export const TERMS_VERSION = '2026-12-v1';
@@ -36,6 +37,7 @@ interface TermsOfUseModalProps {
   open: boolean;
   mode: 'gate' | 'view';
   isStaff: boolean;
+  preferTeacher?: boolean;
   displayName?: string;
   onAccept?: () => void;
   onDecline?: () => void;
@@ -46,20 +48,34 @@ export function TermsOfUseModal({
   open,
   mode,
   isStaff,
+  preferTeacher = false,
   displayName,
   onAccept,
   onDecline,
   onClose,
 }: TermsOfUseModalProps) {
+  const defaultAudience: 'teacher' | 'student' =
+    isStaff || preferTeacher ? 'teacher' : 'student';
   const [checked, setChecked] = useState(false);
-  const [viewTab, setViewTab] = useState<'teacher' | 'student'>(isStaff ? 'teacher' : 'student');
+  const [viewTab, setViewTab] = useState<'teacher' | 'student'>(defaultAudience);
+  const [gateAudience, setGateAudience] = useState<'teacher' | 'student'>(defaultAudience);
 
   useEffect(() => {
     if (open) {
       setChecked(false);
-      setViewTab(isStaff ? 'teacher' : 'student');
+      const nextAudience = isStaff || preferTeacher ? 'teacher' : 'student';
+      setViewTab(nextAudience);
+      setGateAudience(nextAudience);
+    } else {
+      stopSpeech();
     }
-  }, [open, isStaff]);
+  }, [open, isStaff, preferTeacher]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   useEffect(() => {
     if (!open || mode !== 'view' || !onClose) return;
@@ -72,7 +88,12 @@ export function TermsOfUseModal({
 
   if (!open) return null;
 
-  const showingStudent = mode === 'gate' ? !isStaff : viewTab === 'student';
+  const showingStudent =
+    mode === 'gate'
+      ? isStaff
+        ? false
+        : gateAudience === 'student'
+      : viewTab === 'student';
 
   return (
     <div
@@ -128,8 +149,8 @@ export function TermsOfUseModal({
           )}
         </div>
 
-        {/* Tab switcher in view mode so anyone can inspect teacher & student terms */}
-        {mode === 'view' && (
+        {/* Tab switcher in view mode, and subtle educator switch in gate mode for not-yet-approved teachers */}
+        {mode === 'view' ? (
           <div className="px-5 pt-3 pb-2 border-b border-slate-100 bg-slate-50/70">
             <div className="inline-flex p-1 bg-slate-200/70 rounded-xl">
               <button
@@ -152,10 +173,32 @@ export function TermsOfUseModal({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                כְּלָלִים לַתַּלְמִיד
+                {isStaff ? 'כללים לתלמיד' : 'כְּלָלִים לַתַּלְמִיד'}
               </button>
             </div>
           </div>
+        ) : (
+          !isStaff && (
+            <div className="px-5 py-2 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600 font-medium">
+                {gateAudience === 'teacher'
+                  ? 'תצוגת תנאי שימוש למורה / צוות חינוכי (ללא ניקוד)'
+                  : 'מוצגים כללים מנוקדים לתלמידים'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setChecked(false);
+                  setGateAudience((prev) => (prev === 'teacher' ? 'student' : 'teacher'));
+                }}
+                className="text-blue-700 hover:text-blue-900 font-semibold underline cursor-pointer shrink-0"
+              >
+                {gateAudience === 'teacher'
+                  ? 'עבור לכללים לתלמיד'
+                  : 'מורה? הצג תנאי שימוש למורה'}
+              </button>
+            </div>
+          )
         )}
 
         {/* Content Body */}

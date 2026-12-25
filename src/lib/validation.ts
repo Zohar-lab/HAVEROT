@@ -6,6 +6,16 @@ export const HANDLE_REGEX = /^[a-zA-Z0-9._-]+$/;
 export const STATION_CODE_REGEX = /^[A-Z0-9]{6}$/;
 
 export const SUPER_ADMIN_EMAIL = '1001974053@edu-haifa.org.il';
+export const SUPER_ADMIN_EMAILS = [
+  '1001974053@edu-haifa.org.il',
+  '1001974053@edu-haifa.org',
+] as const;
+
+export function isSuperAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const normalized = normalizeEmail(email);
+  return (SUPER_ADMIN_EMAILS as readonly string[]).includes(normalized);
+}
 
 export const ALLOWED_DOMAINS = ['edu-haifa.org', 'edu-haifa.org.il'] as const;
 export type AllowedDomain = (typeof ALLOWED_DOMAINS)[number];
@@ -38,6 +48,30 @@ export const LIMITS = {
   REQUEST_NOTES_MAX: 300,
   FEEDBACK_SUBJECT_MAX: 100,
   FEEDBACK_MESSAGE_MAX: 1500,
+  INCIDENT_REASON_MAX: 240,
+  SOURCE_GROUP_MAX: 80,
+  CLIENT_INFO_MAX: 120,
+} as const;
+
+// Anti-flood & classroom capacity limits (30 students max)
+export const ANTI_FLOOD_LIMITS = {
+  CLASS_MAX_STUDENTS: 30,
+  USER_MIN_INTERVAL_MS: 10_000, // Hard cap: max 1 request per 10 seconds per user
+  USER_SUSPENSION_MS: 60_000, // 1 minute suspension on spam / Enter flood / burst abuse
+  ENTER_FLOOD_COUNT: 5, // 5+ Enter presses in 3 seconds
+  ENTER_FLOOD_WINDOW_MS: 3_000,
+  RATE_VIOLATION_BURST_COUNT: 3, // 3+ blocked attempts in 15 seconds triggers suspension
+  RATE_VIOLATION_WINDOW_MS: 15_000,
+  CHAR_REPEAT_SUBMIT_THRESHOLD: 6, // e.g. אאאאאא or aaaaaa
+  CHAR_REPEAT_LIVE_THRESHOLD: 8, // live typing burst trigger
+  PATTERN_REPEAT_THRESHOLD: 4, // 2-4 char chunk repeated 4+ times (e.g. abababab)
+  LONG_SINGLE_WORD_THRESHOLD: 45, // 45+ consecutive non-space chars
+  GATEWAY_WINDOW_MS: 10_000,
+  GATEWAY_MAX_REQUESTS_PER_WINDOW: 30, // 30 students * 1 req / 10s
+  GATEWAY_INCIDENT_THRESHOLD: 4, // 4 flood incidents in 60s triggers temporary gateway block
+  GATEWAY_INCIDENT_WINDOW_MS: 60_000,
+  GATEWAY_BLOCK_MS: 120_000, // 2 minutes temporary gateway / address-group block
+  INCIDENT_REPORT_THROTTLE_MS: 10_000, // Prevent incident logger from amplifying floods
 } as const;
 
 export const PHONE_REGEX = /^[0-9+\-\s()]{7,24}$/;

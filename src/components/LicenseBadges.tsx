@@ -3,80 +3,83 @@ interface LicenseBadgesProps {
   isStudent?: boolean;
 }
 
-const LICENSE_ITEMS = [
+/**
+ * Standard internationally recognized copyright & license symbols:
+ * ©  (Copyright — All Rights Reserved)
+ * ↗  (Educational / Free Use — open check mark)
+ * NC (Non-Commercial — crossed currency circle)
+ * ND (No Derivatives — equals sign in circle, Creative Commons standard)
+ * NT (No Transfer / Redistribution — crossed transfer arrows)
+ */
+const LICENSE_SYMBOLS = [
   {
     key: 'copyright',
-    label: 'זכויות יוצרים שמורות',
-    studentLabel: 'זְכוּיוֹת יוֹצְרִים שְׁמוּרוֹת',
-    note: '© כל הזכויות שמורות ליוצר',
-    color: 'bg-slate-100 border-slate-300 text-slate-800',
+    ariaLabel: '© כל הזכויות שמורות',
+    title: '© כל הזכויות שמורות ליוצר',
+    color: 'text-slate-700 border-slate-300 bg-slate-50',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
         <circle cx="12" cy="12" r="9.5" />
-        <path d="M14.8 9.2a4 4 0 1 0 0 5.6" strokeLinecap="round" />
-      </svg>
-    ),
-  },
-  {
-    key: 'free-use',
-    label: 'שימוש חופשי',
-    studentLabel: 'שִׁמּוּשׁ חָפְשִׁי',
-    note: 'חופשי לשימוש חינוכי ואישי',
-    color: 'bg-[#EFF8F3] border-[#B7DFC9] text-[#18442D]',
-    icon: (
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="12" cy="12" r="9.5" />
-        <path d="M8.5 12.4l2.4 2.4 4.8-5.1" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M15 9.2a4.1 4.1 0 1 0 0 5.6" strokeLinecap="round" />
       </svg>
     ),
   },
   {
     key: 'non-commercial',
-    label: 'לא מסחרי',
-    studentLabel: 'לֹא מִסְחָרִי',
-    note: 'אסור למכירה או הפקת רווח',
-    color: 'bg-[#FDF2F4] border-[#EBC0CA] text-[#5C1F2F]',
+    ariaLabel: 'NC שימוש לא מסחרי',
+    title: 'NC — שימוש לא מסחרי (אסור למכירה או להפקת רווח)',
+    color: 'text-[#5C1F2F] border-[#EBC0CA] bg-[#FDF2F4]',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
         <circle cx="12" cy="12" r="9.5" />
-        <path d="M12 6.8v10.4" strokeLinecap="round" />
+        <path d="M12 6.6v10.8" strokeLinecap="round" />
         <path
-          d="M14.3 9.2c0-1-1-1.7-2.3-1.7s-2.3.7-2.3 1.7c0 2.4 4.6 1.5 4.6 3.9 0 1-1 1.7-2.3 1.7s-2.3-.7-2.3-1.7"
+          d="M14.4 9.2c0-1-1-1.7-2.4-1.7s-2.4.7-2.4 1.7c0 2.4 4.8 1.5 4.8 3.9 0 1-1 1.7-2.4 1.7s-2.4-.7-2.4-1.7"
           strokeLinecap="round"
         />
-        <path d="M5.5 5.5l13 13" strokeLinecap="round" />
-      </svg>
-    ),
-  },
-  {
-    key: 'no-transfer',
-    label: 'ללא העברה',
-    studentLabel: 'לְלֹא הַעֲבָרָה',
-    note: 'ללא העברת זכויות או הפצה מחדש',
-    color: 'bg-[#FEF5EE] border-[#EFC9AB] text-[#5E2F12]',
-    icon: (
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="12" cy="12" r="9.5" />
-        <path d="M8 10h7l-2-2" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M16 14H9l2 2" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M5.5 5.5l13 13" strokeLinecap="round" />
+        <path d="M5.4 5.4l13.2 13.2" strokeLinecap="round" />
       </svg>
     ),
   },
   {
     key: 'no-derivatives',
-    label: 'ללא נגזרות',
-    studentLabel: 'לְלֹא נִגְזָרוֹת',
-    note: 'ללא שינוי, עריכה או יצירת גרסאות נגזרות',
-    color: 'bg-[#F5F1FC] border-[#D3C4EE] text-[#3B266B]',
+    ariaLabel: 'ND ללא נגזרות',
+    title: 'ND — ללא נגזרות או שינויים (=)',
+    color: 'text-[#3B266B] border-[#D3C4EE] bg-[#F5F1FC]',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
-        <circle cx="12" cy="12" r="9.5" />
-        <path d="M8 10.2h8M8 13.8h8" strokeLinecap="round" />
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" strokeWidth="1.9" />
+        <path d="M8 10h8M8 14h8" strokeLinecap="round" />
       </svg>
     ),
   },
-];
+  {
+    key: 'no-transfer',
+    ariaLabel: 'ללא העברה או הפצה מחדש',
+    title: 'ללא העברת זכויות או הפצה מחדש',
+    color: 'text-[#5E2F12] border-[#EFC9AB] bg-[#FEF5EE]',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M8 10h7l-2-2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M16 14H9l2 2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M5.4 5.4l13.2 13.2" strokeLinecap="round" />
+      </svg>
+    ),
+  },
+  {
+    key: 'free-educational',
+    ariaLabel: 'שימוש חינוכי חופשי',
+    title: 'חופשי לשימוש חינוכי ואישי',
+    color: 'text-[#18442D] border-[#B7DFC9] bg-[#EFF8F3]',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" strokeWidth="1.9" />
+        <path d="M8.5 12.3l2.4 2.4 4.7-5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+] as const;
 
 export function LicenseBadges({ compact = false, isStudent = false }: LicenseBadgesProps) {
   const year = new Date().getFullYear();
@@ -84,69 +87,65 @@ export function LicenseBadges({ compact = false, isStudent = false }: LicenseBad
   if (compact) {
     return (
       <div
-        className="flex flex-wrap items-center gap-1.5"
-        aria-label="זכויות יוצרים ותנאי שימוש"
+        className="inline-flex flex-wrap items-center gap-1.5"
+        dir="ltr"
+        aria-label={
+          isStudent ? 'סִמְלֵי זְכוּיוֹת יוֹצְרִים' : 'סימני זכויות יוצרים ורישיון (CC BY-NC-ND)'
+        }
       >
-        {LICENSE_ITEMS.map((item) => (
-          <span
-            key={item.key}
-            title={item.note}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold whitespace-nowrap ${item.color}`}
-          >
-            <span className="shrink-0" aria-hidden="true">
-              {item.icon}
-            </span>
-            <span>{isStudent ? item.studentLabel : item.label}</span>
-          </span>
-        ))}
-        <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap">
+        <span
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-slate-300 bg-slate-50 text-[11px] font-bold text-slate-700 leading-none"
+          title={`© ${year} · כל הזכויות שמורות ליוצר`}
+        >
           © {year}
         </span>
+        {LICENSE_SYMBOLS.slice(1).map((item) => (
+          <span
+            key={item.key}
+            title={item.title}
+            aria-label={item.ariaLabel}
+            className={`w-6 h-6 rounded-full border inline-flex items-center justify-center shrink-0 ${item.color}`}
+          >
+            {item.icon}
+          </span>
+        ))}
       </div>
     );
   }
 
   return (
-    <section className="rounded-2xl bg-[#FAFBFD] border border-slate-200/90 p-4 sm:p-5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs sm:text-sm font-bold text-slate-900">
-          {isStudent
-            ? 'זְכוּיוֹת יוֹצְרִים וּתְנָאֵי שִׁמּוּשׁ'
-            : `זכויות יוצרים ורישיון שימוש · © ${year}`}
-        </div>
-        <span className="text-[11px] font-medium text-slate-500" dir="ltr">
-          © {year} ZOHARRB@Gmail.com
+    <section
+      className="rounded-2xl bg-[#FAFBFD] border border-slate-200/90 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+      aria-label="סימני זכויות יוצרים ורישיון"
+    >
+      <div className="flex items-center gap-2 flex-wrap" dir="ltr">
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-300 bg-white text-xs font-bold text-slate-800"
+          title={`© ${year} ZOHARRB@Gmail.com`}
+        >
+          © {year}
+        </span>
+        {LICENSE_SYMBOLS.map((item) => (
+          <span
+            key={item.key}
+            title={item.title}
+            aria-label={item.ariaLabel}
+            className={`w-8 h-8 rounded-full border inline-flex items-center justify-center shrink-0 shadow-2xs ${item.color}`}
+          >
+            {item.icon}
+          </span>
+        ))}
+        <span
+          className="px-2 py-0.5 rounded-md border border-slate-200 bg-white text-[11px] font-mono font-semibold text-slate-600"
+          title="Creative Commons — Attribution-NonCommercial-NoDerivatives"
+        >
+          CC · BY-NC-ND
         </span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {LICENSE_ITEMS.map((item) => (
-          <div
-            key={item.key}
-            className={`rounded-xl border px-3 py-2.5 flex items-start gap-2 ${item.color}`}
-          >
-            <span className="shrink-0 mt-0.5" aria-hidden="true">
-              {item.icon}
-            </span>
-            <div className="min-w-0">
-              <div className="text-xs font-bold leading-snug">
-                {isStudent ? item.studentLabel : item.label}
-              </div>
-              {!isStudent && (
-                <div className="text-[10px] opacity-80 leading-snug mt-0.5">
-                  {item.note}
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <p className="text-xs text-slate-600 leading-relaxed">
-        {isStudent
-          ? 'הָאֲפְּלִיקַצְיָה חָפְשִׁית לְשִׁמּוּשׁ בְּבֵית הַסֵּפֶר. לֹא מוֹכְרִים, לֹא מַעֲבִירִים וְלֹא מְשַׁנִּים אוֹתָהּ.'
-          : 'כל הזכויות שמורות למפתח. מותר להשתמש באפליקציה באופן חופשי למטרות חינוכיות ולא מסחריות בלבד, ללא זכות העברה או הפצה מחדש וללא יצירת גרסאות נגזרות או שינויים.'}
-      </p>
+      <span className="text-[11px] font-mono text-slate-500" dir="ltr">
+        © {year} ZOHARRB@Gmail.com
+      </span>
     </section>
   );
 }

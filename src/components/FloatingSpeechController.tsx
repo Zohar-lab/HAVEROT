@@ -1,0 +1,92 @@
+import { Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
+import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
+
+/**
+ * Translucent floating speech control bar rendered above all windows and modals
+ * while Hebrew text-to-speech is speaking or paused.
+ */
+export function FloatingSpeechController() {
+  const { status, currentText, isActive, togglePause, restart, stop } = useHebrewSpeech();
+
+  if (!isActive) return null;
+
+  const isPaused = status === 'paused';
+
+  return (
+    <div
+      dir="rtl"
+      role="region"
+      aria-label="בקרת הקראה"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] w-[calc(100vw-1.5rem)] max-w-md pointer-events-auto"
+    >
+      <div className="bg-white/75 hover:bg-white/90 backdrop-blur-md border border-slate-300/75 shadow-[0_10px_32px_rgba(15,23,42,0.16)] rounded-2xl px-3 py-2.5 flex items-center gap-2.5 transition-colors">
+        <div
+          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+            isPaused
+              ? 'bg-[#FEFAEB]/90 border-[#F0E1AE] text-[#A07A12]'
+              : 'bg-[#EFF8F3]/90 border-[#C5E4D3] text-[#2B8255]'
+          }`}
+          aria-hidden="true"
+        >
+          <Volume2 className={`w-4 h-4 ${isPaused ? '' : 'animate-pulse'}`} />
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="text-[11px] font-bold text-slate-700 leading-tight flex items-center gap-1.5">
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                isPaused ? 'bg-[#D4A017]' : 'bg-[#2B8255] animate-pulse'
+              }`}
+              aria-hidden="true"
+            />
+            <span>{isPaused ? 'ההקראה מושהית' : 'מקריא כעת'}</span>
+          </div>
+          {currentText && (
+            <p className="text-[11px] text-slate-600 truncate leading-snug mt-0.5">
+              {currentText}
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={togglePause}
+            aria-label={isPaused ? 'המשך הקראה' : 'השהה הקראה'}
+            title={isPaused ? 'המשך' : 'השהה'}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 hover:bg-[#F0F7FC] border border-slate-200/90 hover:border-[#CFE3F3] text-[#173D5C] text-[11px] font-semibold cursor-pointer transition-colors"
+          >
+            {isPaused ? (
+              <Play className="w-3.5 h-3.5 fill-current" />
+            ) : (
+              <Pause className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden sm:inline">{isPaused ? 'המשך' : 'השהה'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={restart}
+            aria-label="התחל הקראה מחדש"
+            title="התחל מחדש"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 hover:bg-slate-100 border border-slate-200/90 text-slate-700 text-[11px] font-semibold cursor-pointer transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">מחדש</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={stop}
+            aria-label="עצור הקראה"
+            title="עצור"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FDF2F4]/90 hover:bg-[#f9e1e6] border border-[#EBC0CA] text-[#5C1F2F] text-[11px] font-semibold cursor-pointer transition-colors"
+          >
+            <Square className="w-3 h-3 fill-current" />
+            <span className="hidden sm:inline">עצור</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

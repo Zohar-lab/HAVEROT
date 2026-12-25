@@ -187,3 +187,73 @@ export interface P2PDirectPacket {
   ts: number;
   messageId?: string;
 }
+
+export type RateLimitActionType =
+  | 'message'
+  | 'room_create'
+  | 'room_join'
+  | 'feedback'
+  | 'teacher_request'
+  | 'suspension';
+
+export interface UserRateLimitDoc {
+  uid: string;
+  lastActionAt?: Timestamp | null;
+  suspendedUntil?: Timestamp | null;
+  lastActionType: RateLimitActionType;
+  violationCount: number;
+  updatedAt?: Timestamp | null;
+}
+
+export interface GatewayProtectionDoc {
+  blocked: boolean;
+  blockedUntil?: Timestamp | null;
+  reason: string;
+  sourceGroup: string;
+  incidentCountInWindow: number;
+  triggeredBy: string;
+  updatedAt?: Timestamp | null;
+}
+
+export type FloodIncidentType =
+  | 'rate_limit'
+  | 'char_spam'
+  | 'enter_flood'
+  | 'user_suspension'
+  | 'gateway_flood_block';
+
+export type FloodIncidentSeverity = 'warning' | 'high' | 'critical';
+
+export type FloodIncidentAction =
+  | 'message'
+  | 'room_create'
+  | 'room_join'
+  | 'enter_key'
+  | 'text_input'
+  | 'feedback'
+  | 'teacher_request'
+  | 'gateway';
+
+export interface FloodIncidentDoc {
+  id: string;
+  type: FloodIncidentType;
+  severity: FloodIncidentSeverity;
+  uid: string;
+  userName: string;
+  userHandle: string;
+  userRole: UserRole;
+  roomId: string;
+  action: FloodIncidentAction;
+  sourceGroup: string;
+  clientInfo: string;
+  requestsInWindow: number;
+  windowSeconds: number;
+  suspendedUntilMs: number;
+  blockedUntilMs: number;
+  reason: string;
+  status: 'new' | 'reviewed';
+  createdAt?: Timestamp | null;
+  reviewedBy: string;
+  reviewedAt?: Timestamp | null;
+}
+

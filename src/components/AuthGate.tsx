@@ -5,16 +5,18 @@ import {
   HeartHandshake,
   LogOut,
   ShieldCheck,
+  Smartphone,
   Volume2,
   Wifi,
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
 import { HelpGuideModal } from './HelpGuideModal';
 import { InfoHelpButton } from './InfoHelpButton';
 import { LicenseBadges } from './LicenseBadges';
-import { PWAInstallButton } from './PWAInstallButton';
+import { HomeShortcutModal } from './PWAInstallButton';
 import { TermsOfUseModal } from './TermsOfUseModal';
 
 interface AuthGateProps {
@@ -79,6 +81,8 @@ export function AuthGate({
   const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [shortcutOpen, setShortcutOpen] = useState(false);
+  const { isInstallable, isInstalled, deviceType, install } = usePWAInstall();
 
   const openHelp = (topic?: HelpTopicId) => {
     setHelpTopic(topic ?? null);
@@ -197,7 +201,7 @@ export function AuthGate({
                   מרחב שיחה בעברית המאפשר לתלמידים שמתקשים בכתיבה להביע רגשות, צרכים ורעיונות בעזרת משפחות סמלים ברורות, הקראה קולית וחיבור מהיר לחדר משותף עם מורה או חבר ממחשב אחר.
                 </p>
 
-                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 mb-6 sm:mb-8">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 mb-4">
                   <button
                     type="button"
                     onClick={onSignIn}
@@ -218,8 +222,20 @@ export function AuthGate({
                       בקשת גישה למורים
                     </button>
                   )}
-                  <PWAInstallButton />
                 </div>
+
+                {!isInstalled && (
+                  <div className="mb-6 sm:mb-8">
+                    <button
+                      type="button"
+                      onClick={() => setShortcutOpen(true)}
+                      className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-blue-700 hover:text-blue-800 underline underline-offset-4 decoration-blue-300 hover:decoration-blue-600 transition-colors cursor-pointer"
+                    >
+                      <Smartphone className="w-4 h-4 shrink-0" />
+                      <span>הוספת קיצור דרך למסך הבית (מחשב, נייד ו-iPhone)</span>
+                    </button>
+                  </div>
+                )}
 
                 {authError && (
                   <p role="alert" className="text-sm font-medium text-rose-700 mb-6">
@@ -242,7 +258,7 @@ export function AuthGate({
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                       <Wifi className="w-4 h-4 text-[#2571AD]" />
                       <span>רשת מקומית</span>
-                      <InfoHelpButton topicId="lan-connect" onOpenHelp={openHelp} label="הסבר על חיבור רשת מקומית" />
+                      <InfoHelpButton topicId="connect-room" onOpenHelp={openHelp} label="הסבר על פתיחת שיחה וחיבור בקוד" />
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
                       צימוד פשוט בקוד חדר קצר או קישור שיתוף.
@@ -351,6 +367,18 @@ export function AuthGate({
               אודות ופרטי מפתח
             </button>
             <span aria-hidden="true">·</span>
+            {!isInstalled && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShortcutOpen(true)}
+                  className="hover:text-blue-700 font-medium cursor-pointer"
+                >
+                  קיצור דרך למסך הבית
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setTermsOpen(true)}
@@ -381,6 +409,14 @@ export function AuthGate({
         mode="view"
         isStaff
         onClose={() => setTermsOpen(false)}
+      />
+
+      <HomeShortcutModal
+        open={shortcutOpen}
+        onClose={() => setShortcutOpen(false)}
+        initialTab={deviceType}
+        isInstallable={isInstallable}
+        onInstall={install}
       />
     </div>
   );
