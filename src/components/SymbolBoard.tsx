@@ -66,7 +66,7 @@ export function SymbolBoard({
           <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
             ספריית סמלים
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+          <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span>מפתח צבעים מאוזן לפי קטגוריית שפה</span>
             <span aria-hidden="true">·</span>
             <span>{activeFamily.label}</span>
@@ -88,7 +88,7 @@ export function SymbolBoard({
                 type="button"
                 disabled={disabled}
                 onClick={() => onSelectSymbol({ word: item.word, emoji: item.emoji })}
-                className={`symbol-card inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border ${style.chipClass} text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
+                className={`symbol-card inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl border ${style.chipClass} text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
               >
                 <span className={style.iconTintClass}>
                   <AacPictogram iconId={item.iconId} className="w-[18px] h-[18px]" />
@@ -102,7 +102,7 @@ export function SymbolBoard({
 
       {/* 8 Family Category Tabs — calm modern pills with muted color indicators */}
       <div
-        className="grid grid-cols-4 sm:grid-cols-8 gap-1.5"
+        className="grid grid-cols-4 md:grid-cols-8 gap-1.5"
         role="tablist"
         aria-label="קבוצות סמלים"
       >
@@ -118,7 +118,7 @@ export function SymbolBoard({
                 setActiveFamilyId(family.id);
                 onSelectFamily?.(family.label);
               }}
-              className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border transition-all min-h-[68px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+              className={`flex flex-col items-center justify-center gap-1 py-2 sm:py-2.5 px-1.5 sm:px-2 rounded-xl border transition-all min-h-[62px] sm:min-h-[68px] cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
                 isSelected
                   ? family.tabActiveClass
                   : 'bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80 text-slate-700'
@@ -140,7 +140,7 @@ export function SymbolBoard({
 
       {/* Balanced Symbol Pictogram Grid */}
       <div
-        className="grid grid-cols-2 sm:grid-cols-4 gap-3"
+        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3"
         role="region"
         aria-label={`סמלים בקבוצת ${activeFamily.label}`}
       >
@@ -150,7 +150,7 @@ export function SymbolBoard({
             type="button"
             disabled={disabled}
             onClick={() => onSelectSymbol({ word: sym.word, emoji: sym.emoji })}
-            className={`symbol-card ${activeFamily.cardClass} border rounded-2xl p-4 flex flex-col items-center justify-center gap-3 min-h-[124px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
+            className={`symbol-card ${activeFamily.cardClass} border rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-center gap-2.5 sm:gap-3 min-h-[108px] sm:min-h-[120px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
           >
             <span
               className={`w-12 h-12 rounded-2xl bg-white/80 flex items-center justify-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ${activeFamily.iconTintClass}`}

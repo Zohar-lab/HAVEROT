@@ -24,6 +24,11 @@
     font-family: var(--font-display);
     text-wrap: balance;
   }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
 }
 
 .tabular-nums {
@@ -43,6 +48,10 @@
 
 .symbol-card:active {
   transform: scale(0.96);
+}
+
+.workspace-scroll {
+  overscroll-behavior-y: contain;
 }
 
 .workspace-scroll::-webkit-scrollbar {

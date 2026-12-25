@@ -82,6 +82,7 @@ import type {
 import { AacPictogram } from './AacPictogram';
 import { AdminPanelModal } from './AdminPanelModal';
 import { NewConversationModal } from './NewConversationModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import { RoomInfoDrawer } from './RoomInfoDrawer';
 import { SymbolBoard } from './SymbolBoard';
 
@@ -760,12 +761,12 @@ export function WorkspaceShell({
   const participantsCount = activeRoom ? activeRoom.participantIds.length : 1;
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col">
+    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
       {/* Sleek Modern Single-Row Header */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-slate-200/80">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Start Zone: Menu + Brand */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setRoomsDrawerOpen(true)}
@@ -775,14 +776,13 @@ export function WorkspaceShell({
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"
-                aria-hidden="true"
-              >
-                <MessageSquare className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              </div>
-              <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap font-[var(--font-display)]">
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src="/logo.png"
+                alt="מאמן תקשורת סמלים"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
+              />
+              <span className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)]">
                 מאמן תקשורת סמלים
               </span>
             </div>
@@ -823,7 +823,7 @@ export function WorkspaceShell({
           </div>
 
           {/* End Zone: Clean Balanced Actions */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isStaff && (
               <button
                 type="button"
@@ -831,7 +831,7 @@ export function WorkspaceShell({
                   setAdminInitialTab(newAlertsCount > 0 ? 'alerts' : 'approvals');
                   setAdminOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Shield className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">ניהול ובקרה</span>
@@ -843,6 +843,8 @@ export function WorkspaceShell({
               </button>
             )}
 
+            <PWAInstallButton compact />
+
             <button
               type="button"
               aria-pressed={speechEnabled}
@@ -850,7 +852,7 @@ export function WorkspaceShell({
                 toggleSpeech();
                 showToast(!speechEnabled ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כובתה');
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 speechEnabled
                   ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#e3f3ea]'
                   : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
@@ -878,7 +880,7 @@ export function WorkspaceShell({
             <button
               type="button"
               onClick={() => handleOpenModal('code')}
-              className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
             >
               חיבור לחדר
             </button>
@@ -897,7 +899,7 @@ export function WorkspaceShell({
       </header>
 
       {/* Main Balanced Workspace Grid */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         {/* Conversation & Sentence Builder Column */}
         <section
           className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden"
@@ -992,7 +994,7 @@ export function WorkspaceShell({
 
           {/* Messages Stream */}
           <div
-            className="workspace-scroll p-4 space-y-3.5 h-[340px] sm:h-[390px] lg:h-[440px] overflow-y-auto bg-[#FAFBFD]"
+            className="workspace-scroll p-3.5 sm:p-4 space-y-3.5 h-[280px] sm:h-[360px] lg:h-[440px] overflow-y-auto bg-[#FAFBFD]"
             aria-live="polite"
           >
             {!activeRoom ? (
@@ -1198,7 +1200,7 @@ export function WorkspaceShell({
                                   type="button"
                                   onClick={() => void handleDeleteMessage(msg.id)}
                                   aria-label="מחק הודעה"
-                                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition-all cursor-pointer"
+                                  className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 w-7 h-7 sm:w-6 sm:h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition-all cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1276,7 +1278,7 @@ export function WorkspaceShell({
                     : 'או הקלידו מילה / משפט חופשי...'
               }
               aria-label="הקלדה ידנית של הודעה"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:bg-slate-50"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:bg-slate-50"
             />
 
             {sendError && (

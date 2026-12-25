@@ -96,7 +96,12 @@ function WorkspaceApp() {
         dir="rtl"
         className="min-h-screen bg-slate-50 flex items-center justify-center p-6"
       >
-        <div className="text-center space-y-2">
+        <div className="text-center space-y-2.5">
+          <img
+            src="/logo.png"
+            alt="לוגו מאמן תקשורת סמלים"
+            className="w-20 h-20 rounded-2xl border border-slate-200/90 bg-white p-1 mx-auto object-contain shadow-xs"
+          />
           <div className="text-lg font-bold text-slate-900 font-[var(--font-display)]">
             מאמן תקשורת סמלים
           </div>

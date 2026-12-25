@@ -1,5 +1,6 @@
-import { ArrowLeft, LogOut, MessageSquare, ShieldCheck, Volume2, Wifi } from 'lucide-react';
+import { ArrowLeft, LogOut, ShieldCheck, Volume2, Wifi } from 'lucide-react';
 import { AacPictogram } from './AacPictogram';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthGateProps {
   mode: 'signin' | 'denied';
@@ -58,18 +59,17 @@ export function AuthGate({
   onSignOut,
 }: AuthGateProps) {
   return (
-    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col">
+    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
       {/* Clean modern top bar */}
-      <header className="bg-white border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"
-              aria-hidden="true"
-            >
-              <MessageSquare className="w-[18px] h-[18px]" strokeWidth={2.2} />
-            </div>
-            <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap font-[var(--font-display)]">
+      <header className="bg-white border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.png"
+              alt="לוגו מאמן תקשורת סמלים"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
+            />
+            <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)]">
               מאמן תקשורת סמלים
             </span>
           </div>
@@ -78,7 +78,7 @@ export function AuthGate({
             type="button"
             onClick={mode === 'denied' ? onSignOut : onSignIn}
             disabled={authBusy}
-            className="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {mode === 'denied' ? 'החלף חשבון' : 'כניסה למערכת'}
           </button>
@@ -86,8 +86,8 @@ export function AuthGate({
       </header>
 
       {/* Balanced 2-column modern gateway */}
-      <main className="flex-1 flex items-center px-6 py-12 lg:py-20">
-        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
+      <main className="flex-1 flex items-center px-4 sm:px-6 py-8 sm:py-12 lg:py-20">
+        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-12 lg:gap-16 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center">
             {mode === 'denied' ? (
               <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
@@ -135,17 +135,24 @@ export function AuthGate({
               </div>
             ) : (
               <div>
-                <p className="text-sm font-semibold text-blue-600 mb-3">
+                <div className="mb-4">
+                  <img
+                    src="/logo.png"
+                    alt="לוגו מאמן תקשורת סמלים"
+                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-white border border-slate-200/90 shadow-[0_6px_20px_rgba(37,99,235,0.08)] p-1.5 object-contain"
+                  />
+                </div>
+                <p className="text-xs sm:text-sm font-semibold text-blue-600 mb-2.5">
                   תקשורת תומכת וחליפית · @edu-haifa.org
                 </p>
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 leading-[1.15] tracking-tight mb-5">
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 leading-[1.15] tracking-tight mb-4 sm:mb-5">
                   מאמן תקשורת סמלים
                 </h1>
-                <p className="text-base text-slate-600 leading-relaxed mb-8 max-w-xl">
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-6 sm:mb-8 max-w-xl">
                   מרחב שיחה בעברית המאפשר לתלמידים שמתקשים בכתיבה להביע רגשות, צרכים ורעיונות בעזרת משפחות סמלים ברורות, הקראה קולית וחיבור מהיר לחדר משותף עם מורה או חבר ממחשב אחר.
                 </p>
 
-                <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-8">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-6 sm:mb-8">
                   <button
                     type="button"
                     onClick={onSignIn}
@@ -155,6 +162,7 @@ export function AuthGate({
                     <GoogleGMark />
                     {authBusy ? 'מתחבר לחשבון Google...' : 'כניסה עם חשבון Google ארגוני'}
                   </button>
+                  <PWAInstallButton />
                 </div>
 
                 {authError && (
