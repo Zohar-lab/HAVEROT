@@ -98,7 +98,7 @@ function WorkspaceApp() {
       >
         <div className="text-center space-y-2">
           <div className="text-lg font-bold text-slate-900 font-[var(--font-display)]">
-            קשר חיפה
+            מאמן תקשורת סמלים
           </div>
           <p className="text-sm text-slate-500">טוען סביבת עבודה ארגונית...</p>
         </div>

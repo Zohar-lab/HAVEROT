@@ -93,6 +93,7 @@ export interface RoomMemberDoc {
   role: 'owner' | 'peer';
   joinedAt?: Timestamp | null;
   lastReadAt?: Timestamp | null;
+  e2eePublicKey?: string;
 }
 
 export type DeliveryMode = 'cloud' | 'lan_p2p';
@@ -102,16 +103,28 @@ export interface SymbolToken {
   emoji: string;
 }
 
+export interface EncryptedPayload {
+  text: string;
+  tokens: SymbolToken[];
+}
+
 export interface MessageDoc {
   id: string;
   roomId: string;
   senderId: string;
   senderName: string;
   senderHandle: string;
-  text: string;
   deliveryMode: DeliveryMode;
-  tokens?: SymbolToken[];
+  encryption: 'aes-gcm-256';
+  ciphertext: string;
+  iv: string;
   createdAt?: Timestamp | null;
+}
+
+export interface DecryptedMessage extends MessageDoc {
+  text: string;
+  tokens: SymbolToken[];
+  decryptFailed?: boolean;
 }
 
 export type SignalKind = 'offer' | 'answer' | 'candidate' | 'hangup';

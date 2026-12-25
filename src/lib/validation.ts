@@ -28,6 +28,9 @@ export const LIMITS = {
   MODERATION_WORD_LEN_MAX: 40,
   ALERT_EXCERPT_MAX: 160,
   ALERT_MATCHED_MAX: 10,
+  CIPHERTEXT_MAX: 8000,
+  IV_MAX: 32,
+  PUBLIC_KEY_MAX: 600,
 } as const;
 
 export function normalizeEmail(email: string): string {

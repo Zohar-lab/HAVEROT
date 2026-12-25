@@ -211,9 +211,15 @@ service cloud.firestore {
         && data.lastMessageAt is timestamp;
     }
 
+    function isValidPublicKey(pk) {
+      return pk is string
+        && pk.size() <= 600
+        && !pk.matches('.*"d"\\s*:.*');
+    }
+
     function isValidRoomMember(data) {
       return data.keys().hasAll(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'role', 'joinedAt', 'lastReadAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'role', 'joinedAt', 'lastReadAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'orgHandle', 'domain', 'stationLabel', 'role', 'joinedAt', 'lastReadAt', 'e2eePublicKey'])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && isValidHandle(data.orgHandle)
@@ -221,34 +227,22 @@ service cloud.firestore {
         && data.stationLabel is string && data.stationLabel.size() <= 60
         && data.role is string && data.role in ['owner', 'peer']
         && data.joinedAt is timestamp
-        && data.lastReadAt is timestamp;
-    }
-
-    function isValidTokenItem(item) {
-      return item is map
-        && item.keys().hasAll(['word', 'emoji'])
-        && item.keys().hasOnly(['word', 'emoji'])
-        && item.word is string && item.word.size() >= 1 && item.word.size() <= 30
-        && item.emoji is string && item.emoji.size() >= 1 && item.emoji.size() <= 16;
-    }
-
-    function isValidTokens(tokens) {
-      return tokens is list
-        && tokens.size() <= 20
-        && (tokens.size() == 0 || isValidTokenItem(tokens[0]));
+        && data.lastReadAt is timestamp
+        && (!('e2eePublicKey' in data) || isValidPublicKey(data.e2eePublicKey));
     }
 
     function isValidMessage(data) {
-      return data.keys().hasAll(['id', 'roomId', 'senderId', 'senderName', 'senderHandle', 'text', 'deliveryMode', 'createdAt'])
-        && data.keys().hasOnly(['id', 'roomId', 'senderId', 'senderName', 'senderHandle', 'text', 'deliveryMode', 'tokens', 'createdAt'])
+      return data.keys().hasAll(['id', 'roomId', 'senderId', 'senderName', 'senderHandle', 'deliveryMode', 'encryption', 'ciphertext', 'iv', 'createdAt'])
+        && data.keys().hasOnly(['id', 'roomId', 'senderId', 'senderName', 'senderHandle', 'deliveryMode', 'encryption', 'ciphertext', 'iv', 'createdAt'])
         && isValidId(data.id)
         && isValidId(data.roomId)
         && isValidId(data.senderId)
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
         && isValidHandle(data.senderHandle)
-        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
         && data.deliveryMode is string && data.deliveryMode in ['cloud', 'lan_p2p']
-        && (!('tokens' in data) || isValidTokens(data.tokens))
+        && data.encryption == 'aes-gcm-256'
+        && data.ciphertext is string && data.ciphertext.size() >= 1 && data.ciphertext.size() <= 8000
+        && data.iv is string && data.iv.size() >= 12 && data.iv.size() <= 32
         && data.createdAt is timestamp;
     }
 
@@ -601,7 +595,7 @@ service cloud.firestore {
           && incoming().role == existing().role
           && incoming().joinedAt == existing().joinedAt
           && incoming().lastReadAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'orgHandle', 'domain', 'stationLabel', 'lastReadAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'orgHandle', 'domain', 'stationLabel', 'e2eePublicKey', 'lastReadAt']);
 
         allow delete: if isSuperAdmin() && isValidId(roomId) && isValidId(memberUid);
       }

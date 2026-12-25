@@ -48,6 +48,8 @@ import {
 } from '../data/symbols';
 import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import { useLanPeer } from '../hooks/useLanPeer';
+import { useRoomEncryption } from '../hooks/useRoomEncryption';
+import { decryptRoomPayload } from '../lib/crypto';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   buildSafeExcerpt,
@@ -66,6 +68,8 @@ import {
 } from '../lib/workspaceService';
 import { formatOrgAddress, LIMITS, sanitizeStationCode } from '../lib/validation';
 import type {
+  DecryptedMessage,
+  EncryptedPayload,
   MessageDoc,
   ModerationAlertDoc,
   ModerationConfigDoc,
@@ -122,8 +126,10 @@ export function WorkspaceShell({
   const [searchQuery, setSearchQuery] = useState('');
 
   const [members, setMembers] = useState<RoomMemberDoc[]>([]);
-  const [messages, setMessages] = useState<MessageDoc[]>([]);
+  const [rawMessages, setRawMessages] = useState<MessageDoc[]>([]);
+  const [messages, setMessages] = useState<DecryptedMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const decryptedCacheRef = useRef<Map<string, EncryptedPayload>>(new Map());
 
   const [composerTokens, setComposerTokens] = useState<SymbolToken[]>([]);
   const [manualText, setManualText] = useState('');
@@ -225,6 +231,19 @@ export function WorkspaceShell({
     if (!activeRoom) return null;
     return activeRoom.participantIds.find((id) => id !== me.uid) || null;
   }, [activeRoom, me.uid]);
+
+  const {
+    aesKey,
+    status: e2eeStatus,
+    fingerprint: e2eeFingerprint,
+  } = useRoomEncryption({
+    roomId: activeRoom?.roomId ?? null,
+    roomStatus: activeRoom?.status ?? null,
+    me,
+    members,
+  });
+
+  const e2eeReady = e2eeStatus === 'ready' && Boolean(aesKey);
 
   const handleDirectPacket = useCallback((packet: P2PDirectPacket) => {
     if (packet.type === 'typing') {
@@ -384,6 +403,7 @@ export function WorkspaceShell({
   useEffect(() => {
     setPeerTyping(false);
     setSendError(null);
+    decryptedCacheRef.current.clear();
     if (
       !activeRoomId ||
       !activeRoom ||
@@ -391,6 +411,7 @@ export function WorkspaceShell({
       activeRoom.status === 'archived' ||
       activeRoom.status === 'pending_approval'
     ) {
+      setRawMessages([]);
       setMessages([]);
       setMessagesLoading(false);
       return;
@@ -405,17 +426,56 @@ export function WorkspaceShell({
     const unsubscribe = onSnapshot(
       messagesQuery,
       (snapshot) => {
-        setMessages(snapshot.docs.map((d) => d.data() as MessageDoc));
+        setRawMessages(snapshot.docs.map((d) => d.data() as MessageDoc));
         setMessagesLoading(false);
       },
       () => {
         // Room likely just closed and content was wiped; clear local messages cleanly.
+        setRawMessages([]);
         setMessages([]);
         setMessagesLoading(false);
       },
     );
     return unsubscribe;
   }, [activeRoomId, activeRoom?.status]);
+
+  // Decrypt incoming encrypted messages strictly inside browser memory
+  useEffect(() => {
+    if (rawMessages.length === 0) {
+      setMessages([]);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const next: DecryptedMessage[] = await Promise.all(
+        rawMessages.map(async (msg) => {
+          const cacheKey = `${msg.id}:${msg.ciphertext}`;
+          const cached = decryptedCacheRef.current.get(cacheKey);
+          if (cached) {
+            return { ...msg, text: cached.text, tokens: cached.tokens };
+          }
+          if (!aesKey) {
+            return { ...msg, text: '', tokens: [], decryptFailed: true };
+          }
+          try {
+            const payload = await decryptRoomPayload(aesKey, msg.ciphertext, msg.iv);
+            decryptedCacheRef.current.set(cacheKey, payload);
+            return { ...msg, text: payload.text, tokens: payload.tokens };
+          } catch {
+            return { ...msg, text: '', tokens: [], decryptFailed: true };
+          }
+        }),
+      );
+      if (!cancelled) {
+        setMessages(next);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [rawMessages, aesKey]);
 
   useEffect(() => {
     if (isRoomClosed && p2pStatus !== 'idle') {
@@ -536,6 +596,10 @@ export function WorkspaceShell({
       }
       return;
     }
+    if (!aesKey || !e2eeReady) {
+      showToast('ממתין שהמשתתף השני יפתח את החדר להשלמת הצפנה מקצה לקצה');
+      return;
+    }
 
     const trimmedManual = manualText.trim();
     const extraTokens: SymbolToken[] = trimmedManual
@@ -560,7 +624,7 @@ export function WorkspaceShell({
       return;
     }
 
-    // Check offensive / violent language filter before sending
+    // Check offensive / violent language filter before encryption & sending
     const matchedWords = findBlockedMatches(fullText, moderationWords);
     if (matchedWords.length > 0) {
       const excerpt = buildSafeExcerpt(fullText);
@@ -584,7 +648,7 @@ export function WorkspaceShell({
 
     try {
       const mode = p2pStatus === 'connected' ? 'lan_p2p' : 'cloud';
-      const id = await sendRoomMessage(activeRoom.roomId, me, fullText, mode, combinedTokens);
+      const id = await sendRoomMessage(activeRoom.roomId, me, aesKey, fullText, mode, combinedTokens);
       if (mode === 'lan_p2p') {
         sendPacket({ type: 'message_hint', ts: Date.now(), messageId: id });
       }
@@ -683,10 +747,12 @@ export function WorkspaceShell({
   const handleCloseAndWipeActiveRoom = async () => {
     if (!activeRoom) return;
     await disconnectLan(true);
+    decryptedCacheRef.current.clear();
+    setRawMessages([]);
     setMessages([]);
     setComposerTokens([]);
     setManualText('');
-    await closeAndWipeRoom(activeRoom);
+    await closeAndWipeRoom(activeRoom, me.uid);
     setInfoDrawerOpen(false);
     showToast('השיחה נסגרה וכל התוכן נמחק לצמיתות');
   };
@@ -717,7 +783,7 @@ export function WorkspaceShell({
                 <MessageSquare className="w-[18px] h-[18px]" strokeWidth={2.2} />
               </div>
               <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap font-[var(--font-display)]">
-                שיח סמלים
+                מאמן תקשורת סמלים
               </span>
             </div>
           </div>
@@ -855,6 +921,19 @@ export function WorkspaceShell({
                   {activeRoom ? (
                     <>
                       <span>{participantsCount > 1 ? `${participantsCount} משתתפים` : 'משתתף 1'}</span>
+                      {activeRoom.status === 'active' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              e2eeReady ? 'text-emerald-700' : 'text-amber-700'
+                            }`}
+                          >
+                            <Lock className="w-3 h-3" />
+                            {e2eeReady ? 'מוצפן' : 'מחליף מפתחות'}
+                          </span>
+                        </>
+                      )}
                       {activeRoom.stationCode && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -1068,57 +1147,66 @@ export function WorkspaceShell({
                         <span className="font-semibold text-slate-700">
                           {msg.senderName || 'משתתף'}
                         </span>
-                        <span className="font-mono tabular-nums">
+                        <span className="font-mono tabular-nums inline-flex items-center gap-1">
+                          <Lock className="w-2.5 h-2.5 text-emerald-600" />
                           {formatTime(msg.createdAt) || 'שולח...'} ·{' '}
                           {msg.deliveryMode === 'lan_p2p' ? 'ישיר LAN' : 'ענן'}
                         </span>
                       </div>
 
-                      {/* Modern Fitzgerald-tinted vector pictogram tokens */}
-                      <div className="flex flex-wrap gap-1.5 mb-2">
-                        {tokens.map((tok, i) => {
-                          const style = resolveChipStyle(tok.word);
-                          return (
-                            <span
-                              key={`${msg.id}-tok-${i}`}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs sm:text-sm font-semibold ${style.chipClass}`}
-                            >
-                              <span className={style.iconTintClass}>
-                                <AacPictogram
-                                  iconId={resolveIconId(tok.word)}
-                                  className="w-4 h-4"
-                                />
-                              </span>
-                              <span>{tok.word}</span>
-                            </span>
-                          );
-                        })}
-                      </div>
-
-                      {/* Clean sentence line + subtle actions */}
-                      <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
-                        <span className="text-sm font-medium text-slate-800">{msg.text}</span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => speak(msg.text, true)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer transition-colors"
-                          >
-                            <Volume2 className="w-3 h-3" />
-                            הקרא
-                          </button>
-                          {isSelf && activeRoom.status === 'active' && (
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteMessage(msg.id)}
-                              aria-label="מחק הודעה"
-                              className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition-all cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                      {msg.decryptFailed ? (
+                        <div className="text-xs text-slate-500 italic py-1">
+                          הודעה מוצפנת מפגישה קודמת — המפתח אינו זמין בחיבור זה.
                         </div>
-                      </div>
+                      ) : (
+                        <>
+                          {/* Modern Fitzgerald-tinted vector pictogram tokens */}
+                          <div className="flex flex-wrap gap-1.5 mb-2">
+                            {tokens.map((tok, i) => {
+                              const style = resolveChipStyle(tok.word);
+                              return (
+                                <span
+                                  key={`${msg.id}-tok-${i}`}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs sm:text-sm font-semibold ${style.chipClass}`}
+                                >
+                                  <span className={style.iconTintClass}>
+                                    <AacPictogram
+                                      iconId={resolveIconId(tok.word)}
+                                      className="w-4 h-4"
+                                    />
+                                  </span>
+                                  <span>{tok.word}</span>
+                                </span>
+                              );
+                            })}
+                          </div>
+
+                          {/* Clean sentence line + subtle actions */}
+                          <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
+                            <span className="text-sm font-medium text-slate-800">{msg.text}</span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => speak(msg.text, true)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold cursor-pointer transition-colors"
+                              >
+                                <Volume2 className="w-3 h-3" />
+                                הקרא
+                              </button>
+                              {isSelf && activeRoom.status === 'active' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteMessage(msg.id)}
+                                  aria-label="מחק הודעה"
+                                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition-all cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -1223,6 +1311,7 @@ export function WorkspaceShell({
                 type="submit"
                 disabled={
                   !canSendInRoom ||
+                  !e2eeReady ||
                   sending ||
                   (composerTokens.length === 0 && !manualText.trim())
                 }
@@ -1234,7 +1323,9 @@ export function WorkspaceShell({
             </div>
 
             <div className="text-[11px] text-slate-400 text-center pt-0.5">
-              השיחה באישור מורה ומוגנת בבקרת שפה · התוכן נמחק לצמיתות עם סגירת השיחה
+              {canSendInRoom && !e2eeReady
+                ? 'ממתין שהמשתתף השני יפתח את החדר להחלפת מפתחות הצפנה...'
+                : 'הודעות מוצפנות מקצה לקצה (AES-256-GCM) · התוכן נמחק לצמיתות בסגירת השיחה'}
             </div>
           </form>
         </section>
@@ -1460,6 +1551,8 @@ export function WorkspaceShell({
               members={members}
               myUid={me.uid}
               isStaff={isStaff}
+              e2eeStatus={e2eeStatus}
+              e2eeFingerprint={e2eeFingerprint}
               p2pStatus={p2pStatus}
               iceState={iceState}
               latencyMs={latencyMs}

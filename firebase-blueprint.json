@@ -270,6 +270,11 @@
         "lastReadAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "e2eePublicKey": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Public ECDH P-256 JWK JSON string (x, y only; never private d) for per-room E2EE."
         }
       },
       "required": ["uid", "displayName", "orgHandle", "domain", "stationLabel", "role", "joinedAt", "lastReadAt"]
@@ -317,16 +322,28 @@
           "type": "string",
           "enum": ["cloud", "lan_p2p"]
         },
-        "tokens": {
-          "type": "array",
-          "description": "Bounded list (max 20) of symbol+word objects { word, emoji } for visual AAC messaging."
+        "encryption": {
+          "type": "string",
+          "enum": ["aes-gcm-256"]
+        },
+        "ciphertext": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "description": "Base64 AES-256-GCM encrypted JSON payload containing message text and symbol tokens."
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 32,
+          "description": "Base64 96-bit initialization vector unique to this message."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time"
         }
       },
-      "required": ["id", "roomId", "senderId", "senderName", "senderHandle", "text", "deliveryMode", "createdAt"]
+      "required": ["id", "roomId", "senderId", "senderName", "senderHandle", "deliveryMode", "encryption", "ciphertext", "iv", "createdAt"]
     },
     "Signal": {
       "title": "Signal",

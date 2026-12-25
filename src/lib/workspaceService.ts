@@ -10,7 +10,13 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { generateDocId, generateStationCode, sha256Email } from './crypto';
+import {
+  clearRoomKeyPair,
+  encryptRoomPayload,
+  generateDocId,
+  generateStationCode,
+  sha256Email,
+} from './crypto';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { normalizeWordEntry } from './moderation';
 import {
@@ -449,9 +455,12 @@ export async function approveRoom(room: RoomDoc): Promise<RoomStatus> {
  * Permanently closes a room and wipes ALL messages, signaling packets,
  * preview text, and temporary station pairing code. No conversation content is retained.
  */
-export async function closeAndWipeRoom(room: RoomDoc): Promise<void> {
+export async function closeAndWipeRoom(room: RoomDoc, myUid?: string): Promise<void> {
   const path = `rooms/${room.roomId}`;
   try {
+    if (myUid) {
+      clearRoomKeyPair(myUid, room.roomId);
+    }
     const roomRef = doc(db, 'rooms', room.roomId);
     const shouldReadMessages = room.status !== 'closed';
 
@@ -520,6 +529,7 @@ export async function closeAndWipeRoom(room: RoomDoc): Promise<void> {
 export async function sendRoomMessage(
   roomId: string,
   me: UserProfile,
+  aesKey: CryptoKey,
   rawText: string,
   deliveryMode: DeliveryMode,
   rawTokens?: SymbolToken[],
@@ -539,10 +549,14 @@ export async function sendRoomMessage(
         .filter((t) => t.word.length > 0)
     : [];
 
+  const { ciphertext, iv } = await encryptRoomPayload(aesKey, { text, tokens });
+  if (ciphertext.length > LIMITS.CIPHERTEXT_MAX || iv.length > LIMITS.IV_MAX) {
+    throw new Error('ההודעה ארוכה מדי להצפנה. קצרו מעט את המשפט ונסו שוב.');
+  }
+
   const messageId = generateDocId('msg');
   const messageRef = doc(db, 'rooms', roomId, 'messages', messageId);
   const roomRef = doc(db, 'rooms', roomId);
-  const preview = text.slice(0, LIMITS.LAST_MESSAGE_MAX);
 
   try {
     const batch = writeBatch(db);
@@ -552,13 +566,15 @@ export async function sendRoomMessage(
       senderId: me.uid,
       senderName: me.displayName,
       senderHandle: me.orgHandle,
-      text,
       deliveryMode,
-      tokens,
+      encryption: 'aes-gcm-256',
+      ciphertext,
+      iv,
       createdAt: serverTimestamp(),
     });
+    // Store generic encrypted marker instead of plaintext message preview
     batch.update(roomRef, {
-      lastMessageText: preview,
+      lastMessageText: 'הודעה מוצפנת',
       lastMessageSenderId: me.uid,
       lastMessageAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -567,6 +583,26 @@ export async function sendRoomMessage(
     return messageId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `rooms/${roomId}/messages/${messageId}`);
+  }
+}
+
+export async function publishMemberPublicKey(
+  roomId: string,
+  member: RoomMemberDoc,
+  e2eePublicKey: string,
+): Promise<void> {
+  if (!e2eePublicKey || e2eePublicKey.length > LIMITS.PUBLIC_KEY_MAX) return;
+  try {
+    await updateDoc(doc(db, 'rooms', roomId, 'members', member.uid), {
+      displayName: member.displayName,
+      orgHandle: member.orgHandle,
+      domain: member.domain,
+      stationLabel: member.stationLabel,
+      e2eePublicKey,
+      lastReadAt: serverTimestamp(),
+    });
+  } catch {
+    // Will retry cleanly on next snapshot if transient
   }
 }
 

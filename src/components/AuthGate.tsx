@@ -70,7 +70,7 @@ export function AuthGate({
               <MessageSquare className="w-[18px] h-[18px]" strokeWidth={2.2} />
             </div>
             <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap font-[var(--font-display)]">
-              שיח סמלים
+              מאמן תקשורת סמלים
             </span>
           </div>
 
@@ -136,14 +136,13 @@ export function AuthGate({
             ) : (
               <div>
                 <p className="text-sm font-semibold text-blue-600 mb-3">
-                  תקשורת חזותית בסמלים וטקסט · קשר חיפה
+                  תקשורת תומכת וחליפית · @edu-haifa.org
                 </p>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 leading-[1.15] tracking-tight mb-5">
-                  שיחה ברורה ומאוזנת בין שני מחשבים בכיתה
+                  מאמן תקשורת סמלים
                 </h1>
                 <p className="text-base text-slate-600 leading-relaxed mb-8 max-w-xl">
-                  מערכת סמלים עדכנית ומאוזנת לפי מפתח הצבעים התקני לתקשורת תומכת (AAC), עם הקראה
-                  בעברית וחיבור מאובטח באמצעות חשבון ה-Google הארגוני.
+                  מרחב שיחה בעברית המאפשר לתלמידים שמתקשים בכתיבה להביע רגשות, צרכים ורעיונות בעזרת משפחות סמלים ברורות, הקראה קולית וחיבור מהיר לחדר משותף עם מורה או חבר ממחשב אחר.
                 </p>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-8">

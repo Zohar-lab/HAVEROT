@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Lock,
   Monitor,
   ShieldCheck,
   Trash2,
@@ -10,6 +11,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import type { E2EEStatus } from '../hooks/useRoomEncryption';
 import { formatOrgAddress } from '../lib/validation';
 import type { P2PStatus, RoomDoc, RoomMemberDoc } from '../types';
 
@@ -19,6 +21,8 @@ interface RoomInfoDrawerProps {
   members: RoomMemberDoc[];
   myUid: string;
   isStaff: boolean;
+  e2eeStatus: E2EEStatus;
+  e2eeFingerprint: string | null;
   p2pStatus: P2PStatus;
   iceState: string;
   latencyMs: number | null;
@@ -54,6 +58,8 @@ export function RoomInfoDrawer({
   members,
   myUid,
   isStaff,
+  e2eeStatus,
+  e2eeFingerprint,
   p2pStatus,
   iceState,
   latencyMs,
@@ -284,14 +290,45 @@ export function RoomInfoDrawer({
           </div>
         </section>
 
-        {/* Privacy & Ephemeral policy */}
-        <section className="space-y-2 text-xs text-slate-500 leading-relaxed">
-          <div className="flex items-center gap-1.5 text-slate-700 font-medium">
+        {/* End-to-End Encryption & Privacy */}
+        <section className="space-y-2.5 text-xs text-slate-500 leading-relaxed">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-slate-700 font-medium">
+              <Lock className="w-3.5 h-3.5 text-emerald-600" />
+              הצפנה מקצה לקצה
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                e2eeStatus === 'ready'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border border-slate-200'
+              }`}
+            >
+              {e2eeStatus === 'ready'
+                ? 'AES-256-GCM פעיל'
+                : e2eeStatus === 'waiting_peer'
+                  ? 'ממתין לשותף'
+                  : e2eeStatus === 'error'
+                    ? 'שגיאת מפתח'
+                    : 'כבוי'}
+            </span>
+          </div>
+
+          {e2eeFingerprint && (
+            <div className="bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">קוד אימות משותף</span>
+              <span dir="ltr" className="font-mono text-[11px] font-bold text-slate-900 tabular-nums">
+                {e2eeFingerprint}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5 text-slate-700 font-medium pt-1">
             <ShieldCheck className="w-4 h-4 text-slate-500" />
             פרטיות ובטיחות
           </div>
           <p>
-            כל שיחה נפתחת רק לאחר אישור מורה ומוגנת בבקרת שפה פוגענית. עם סגירת השיחה כל ההודעות נמחקות לצמיתות ואינן נשמרות.
+            כל הודעה מוצפנת בדפדפן במפתח זמני שנוצר לשיחה זו בלבד (ECDH P-256 + AES-256-GCM) ונשמרת מוצפנת בלבד עד למחיקתה בסגירת החדר.
           </p>
         </section>
       </div>
