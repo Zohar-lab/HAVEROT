@@ -301,8 +301,8 @@ export function restartSpeech(): void {
   speakHebrew(target, true);
 }
 
-export function toggleSpeechEnabled(): void {
-  speechEnabled = !speechEnabled;
+export function setSpeechEnabled(nextEnabled: boolean): boolean {
+  speechEnabled = nextEnabled;
   try {
     localStorage.setItem(SPEECH_STORAGE_KEY, String(speechEnabled));
   } catch {
@@ -310,9 +310,13 @@ export function toggleSpeechEnabled(): void {
   }
   if (!speechEnabled) {
     stopSpeech();
-    return;
   }
   emit();
+  return speechEnabled;
+}
+
+export function toggleSpeechEnabled(): boolean {
+  return setSpeechEnabled(!speechEnabled);
 }
 
 if (typeof window !== 'undefined') {
@@ -364,6 +368,7 @@ export function useHebrewSpeech() {
     hebrewVoices: state.hebrewVoices,
     isActive: state.status !== 'idle',
     toggleSpeech: toggleSpeechEnabled,
+    setSpeechEnabled,
     setRate: setSpeechRate,
     cycleRate: cycleSpeechRate,
     setVoiceURI: setSpeechVoiceURI,

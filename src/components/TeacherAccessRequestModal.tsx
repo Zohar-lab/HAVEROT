@@ -289,7 +289,7 @@ export function TeacherAccessRequestModal({
               <div className="rounded-xl bg-slate-50 border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-slate-600 flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5 text-blue-600" />
-                  אימייל Google מאומת
+                  אימייל מאומת בדפדפן
                 </span>
                 <span className="text-xs font-mono font-semibold text-slate-800" dir="ltr">
                   {userEmail}

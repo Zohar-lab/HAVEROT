@@ -32,6 +32,7 @@ import {
   MessageSquare,
   Monitor,
   Pencil,
+  PenLine,
   Plus,
   Search,
   Send,
@@ -135,6 +136,7 @@ import { LessonTemplatesModal } from './LessonTemplatesModal';
 import { LicenseBadges } from './LicenseBadges';
 import { NewConversationModal } from './NewConversationModal';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PracticeWorkspace } from './PracticeWorkspace';
 import { RoomInfoDrawer } from './RoomInfoDrawer';
 import { SentenceSuggestionBar } from './SentenceSuggestionBar';
 import { SymbolBoard } from './SymbolBoard';
@@ -220,6 +222,7 @@ export function WorkspaceShell({
   const [a11yOpen, setA11yOpen] = useState(false);
   const [customSymOpen, setCustomSymOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackSource, setFeedbackSource] = useState<FeedbackSource>('about');
@@ -1295,6 +1298,17 @@ export function WorkspaceShell({
 
   const participantsCount = activeRoom ? activeRoom.participantIds.length : 1;
 
+  if (practiceOpen) {
+    return (
+      <PracticeWorkspace
+        mode="member"
+        defaultNiqqud={isStudent}
+        customSymbols={customSymbols}
+        onBack={() => setPracticeOpen(false)}
+      />
+    );
+  }
+
   return (
     <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
       {/* Sleek Modern Single-Row Header */}
@@ -1420,6 +1434,19 @@ export function WorkspaceShell({
 
             <button
               type="button"
+              onClick={() => setPracticeOpen(true)}
+              aria-label="מסך אימון חופשי"
+              title={effectiveNiqqud ? 'מָסַךְ אִמּוּן חָפְשִׁי' : 'מסך אימון חופשי'}
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] text-[#18442D] font-semibold text-xs border border-[#C5E4D3] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <PenLine className="w-3.5 h-3.5 text-[#2B8255]" />
+              <span className="hidden lg:inline">
+                {effectiveNiqqud ? 'אִמּוּן' : 'אימון'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setA11yOpen(true)}
               aria-label="הגדרות נגישות, ניקוד ותצוגה"
               title="נגישות, ניקוד והקראה"
@@ -1465,29 +1492,31 @@ export function WorkspaceShell({
               <button
                 type="button"
                 aria-pressed={speechEnabled}
+                aria-label={speechEnabled ? 'הקראה פעילה — לחץ לכיבוי' : 'כבוי — לחץ להפעלת הקראה'}
+                title={speechEnabled ? 'הקראה פעילה (לחץ לכיבוי)' : 'כבוי (לחץ להפעלה)'}
                 onClick={() => {
-                  toggleSpeech();
-                  showToast(!speechEnabled ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כובתה');
+                  const next = toggleSpeech();
+                  showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
                 }}
-                className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   speechEnabled
                     ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#e3f3ea]'
-                    : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                    : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
                 }`}
               >
                 {speechEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5" />
+                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
                 ) : (
-                  <VolumeX className="w-3.5 h-3.5" />
+                  <VolumeX className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span className="hidden md:inline">
+                <span>
                   {speechEnabled
-                    ? isStudent
-                      ? 'קוֹל פָּעִיל'
+                    ? effectiveNiqqud
+                      ? 'הַקְרָאָה פְּעִילָה'
                       : 'הקראה פעילה'
-                    : isStudent
-                      ? 'קוֹל כָּבוּי'
-                      : 'הקראה כבויה'}
+                    : effectiveNiqqud
+                      ? 'כָּבוּי'
+                      : 'כבוי'}
                 </span>
               </button>
               <InfoHelpButton
@@ -1783,6 +1812,14 @@ export function WorkspaceShell({
                     className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
                   >
                     {isStudent ? 'חִפּוּשׂ לְפִי מֵייל' : 'חיפוש לפי Gmail'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPracticeOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#EFF8F3] hover:bg-[#dff2e7] text-[#18442D] border border-[#C5E4D3] text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                  >
+                    <PenLine className="w-3.5 h-3.5 text-[#2B8255]" />
+                    <span>{isStudent ? 'מָסַךְ אִמּוּן חָפְשִׁי' : 'מסך אימון חופשי'}</span>
                   </button>
                 </div>
               </div>

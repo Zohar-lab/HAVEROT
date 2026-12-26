@@ -4,8 +4,10 @@ import {
   BookOpen,
   HeartHandshake,
   LogOut,
+  PenLine,
   ShieldCheck,
   Smartphone,
+  UserCheck,
   Volume2,
   Wifi,
 } from 'lucide-react';
@@ -26,6 +28,7 @@ interface AuthGateProps {
   authError: string | null;
   onSignIn: () => void;
   onSignOut: () => void;
+  onOpenPractice?: () => void;
   onRequestTeacherAccess?: () => void;
 }
 
@@ -75,6 +78,7 @@ export function AuthGate({
   authError,
   onSignIn,
   onSignOut,
+  onOpenPractice,
   onRequestTeacherAccess,
 }: AuthGateProps) {
   const [helpOpen, setHelpOpen] = useState(false);
@@ -106,6 +110,16 @@ export function AuthGate({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onOpenPractice && (
+              <button
+                type="button"
+                onClick={onOpenPractice}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#18442D] bg-[#EFF8F3] hover:bg-[#dff2e7] rounded-xl border border-[#C5E4D3] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <PenLine className="w-3.5 h-3.5 text-[#2B8255]" />
+                <span>אימון חופשי</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openHelp('getting-started')}
@@ -144,14 +158,14 @@ export function AuthGate({
                   גישה מוגבלת לחשבונות הארגון
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight mb-3">
-                  נדרש חשבון Google מאומת
+                  נדרש חשבון רשום ומאומת בדפדפן
                 </h1>
                 <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-6">
                   התחברתם באמצעות{' '}
                   <span className="font-mono text-slate-900 inline-block" dir="ltr">
                     {deniedEmail || 'חשבון לא מזוהה'}
                   </span>
-                  . נא להתחבר באמצעות חשבון Google עם כתובת אימייל מאומתת. כל התקשורת מוגבלת למשתמשים באותו דומיין בלבד.
+                  . נא להתחבר באמצעות חשבון רשום בדפדפן עם כתובת אימייל מאומתת. כל התקשורת מוגבלת למשתמשים באותו דומיין בלבד.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <button
@@ -160,7 +174,7 @@ export function AuthGate({
                     disabled={authBusy}
                     className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                   >
-                    בחר חשבון Google ארגוני
+                    בחר חשבון רשום בדפדפן
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                   <button
@@ -172,6 +186,16 @@ export function AuthGate({
                     <LogOut className="w-4 h-4" />
                     התנתק
                   </button>
+                  {onOpenPractice && (
+                    <button
+                      type="button"
+                      onClick={onOpenPractice}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                    >
+                      <PenLine className="w-4 h-4 text-[#2B8255]" />
+                      מסך אימון חופשי
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -200,15 +224,25 @@ export function AuthGate({
                     disabled={authBusy}
                     className="inline-flex items-center justify-center gap-3 px-6 py-3.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm sm:text-base font-semibold rounded-xl transition-colors cursor-pointer"
                   >
-                    <GoogleGMark />
-                    {authBusy ? 'מתחבר לחשבון Google...' : 'כניסה עם חשבון Google ארגוני'}
+                    <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    {authBusy ? 'מתחבר לחשבון...' : 'כניסה עם חשבון רשום בדפדפן'}
                   </button>
+                  {onOpenPractice && (
+                    <button
+                      type="button"
+                      onClick={onOpenPractice}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-sm sm:text-base font-semibold rounded-xl transition-colors cursor-pointer"
+                    >
+                      <PenLine className="w-4 h-4 text-[#2B8255] shrink-0" />
+                      כתיבה ואימון ללא הרשמה
+                    </button>
+                  )}
                   {onRequestTeacherAccess && (
                     <button
                       type="button"
                       onClick={onRequestTeacherAccess}
                       disabled={authBusy}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-white hover:bg-[#EFF8F3] border border-[#C5E4D3] text-[#18442D] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                     >
                       <ShieldCheck className="w-4 h-4 text-[#2B8255]" />
                       בקשת גישה למורים
@@ -331,6 +365,18 @@ export function AuthGate({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-500">
           <LicenseBadges compact />
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {onOpenPractice && (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenPractice}
+                  className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
+                >
+                  מסך אימון חופשי
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             {onRequestTeacherAccess && (
               <>
                 <button
@@ -411,33 +457,5 @@ export function AuthGate({
         onInstall={install}
       />
     </div>
-  );
-}
-
-function GoogleGMark() {
-  return (
-    <span
-      className="w-5 h-5 rounded-md bg-white flex items-center justify-center shrink-0"
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5">
-        <path
-          fill="#4285F4"
-          d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83z"
-        />
-        <path
-          fill="#34A853"
-          d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.44 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.3v3.09A12 12 0 0 0 12 24z"
-        />
-        <path
-          fill="#FBBC05"
-          d="M5.3 14.32a7.2 7.2 0 0 1 0-4.64V6.59H1.3a12 12 0 0 0 0 10.82l4-3.09z"
-        />
-        <path
-          fill="#EA4335"
-          d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44A11.96 11.96 0 0 0 12 0 12 12 0 0 0 1.3 6.59l4 3.09c.94-2.83 3.58-4.93 6.7-4.93z"
-        />
-      </svg>
-    </span>
   );
 }

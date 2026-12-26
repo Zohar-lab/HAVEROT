@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingSpeechController } from './components/FloatingSpeechController';
+import { PracticeWorkspace } from './components/PracticeWorkspace';
 import {
   hasAcceptedTerms,
   markTermsAccepted,
@@ -30,6 +31,7 @@ function WorkspaceApp() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [openTeacherReqAfterAuth, setOpenTeacherReqAfterAuth] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
 
   useEffect(() => {
     void testConnection();
@@ -75,6 +77,7 @@ function WorkspaceApp() {
 
           setProfile(synced);
           setTermsAccepted(accepted);
+          setPracticeOpen(false);
         } catch (err) {
           setAuthError(
             err instanceof Error ? err.message : 'לא ניתן היה לטעון את הפרופיל הארגוני.',
@@ -101,7 +104,7 @@ function WorkspaceApp() {
       } else if (msg.includes('popup-blocked')) {
         setAuthError('הדפדפן חסם את חלון ההתחברות. אפשר חלונות קופצים ונסה שוב.');
       } else {
-        setAuthError('התחברות נכשלה. ודא שבחרת חשבון Google ארגוני פעיל ונסה שוב.');
+        setAuthError('התחברות נכשלה. ודא שבחרת חשבון רשום ופעיל בדפדפן ונסה שוב.');
       }
     } finally {
       setAuthBusy(false);
@@ -143,6 +146,20 @@ function WorkspaceApp() {
     );
   }
 
+  if (practiceOpen && (!firebaseUser || !profile || deniedEmail)) {
+    return (
+      <PracticeWorkspace
+        mode="guest"
+        defaultNiqqud
+        onBack={() => setPracticeOpen(false)}
+        onSignIn={() => {
+          setPracticeOpen(false);
+          void handleSignIn();
+        }}
+      />
+    );
+  }
+
   if (deniedEmail) {
     return (
       <AuthGate
@@ -152,6 +169,7 @@ function WorkspaceApp() {
         authError={authError}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
+        onOpenPractice={() => setPracticeOpen(true)}
       />
     );
   }
@@ -164,6 +182,7 @@ function WorkspaceApp() {
         authError={authError}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
+        onOpenPractice={() => setPracticeOpen(true)}
         onRequestTeacherAccess={() => {
           setOpenTeacherReqAfterAuth(true);
           void handleSignIn();

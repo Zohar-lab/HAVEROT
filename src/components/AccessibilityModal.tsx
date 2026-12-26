@@ -46,7 +46,8 @@ export function AccessibilityModal({
   defaultNiqqudForRole,
 }: AccessibilityModalProps) {
   const { settings, updateSettings, resetSettings } = useAccessibilitySettings();
-  const { rate, voiceURI, hebrewVoices, setRate, setVoiceURI, speak } = useHebrewSpeech();
+  const { speechEnabled, setSpeechEnabled, rate, voiceURI, hebrewVoices, setRate, setVoiceURI, speak } =
+    useHebrewSpeech();
 
   useEffect(() => {
     if (!open) return;
@@ -188,6 +189,14 @@ export function AccessibilityModal({
                 נסה הקראה
               </button>
             </div>
+
+            <ToggleRow
+              icon={<Volume2 className="w-4 h-4 text-slate-700" />}
+              title={speechEnabled ? 'הקראה פעילה' : 'כבוי'}
+              subtitle={speechEnabled ? 'המערכת מקריאה סמלים ומשפטים' : 'ההקראה כבויה כרגע — לחץ להפעלה'}
+              checked={speechEnabled}
+              onToggle={() => setSpeechEnabled(!speechEnabled)}
+            />
 
             <div className="space-y-1.5">
               <span className="text-xs font-semibold text-slate-600 block">מהירות הקראה</span>

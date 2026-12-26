@@ -141,7 +141,7 @@ async function resolveUserRole(user: User, email: string, emailHash: string): Pr
 export async function syncUserProfile(user: User): Promise<UserProfile> {
   const email = getAuthenticatedOrgEmail(user);
   if (!isAllowedOrgEmail(email)) {
-    throw new Error('כתובת האימייל אינה תקינה. נא להתחבר באמצעות חשבון Google מאומת.');
+    throw new Error('כתובת האימייל אינה תקינה. נא להתחבר באמצעות חשבון רשום ומאומת בדפדפן.');
   }
 
   const { orgHandle, domain } = extractOrgIdentity(email);
