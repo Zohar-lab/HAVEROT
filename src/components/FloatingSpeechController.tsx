@@ -10,6 +10,7 @@ export function FloatingSpeechController() {
     status,
     currentText,
     speechError,
+    activePlaybackKind,
     rate,
     isActive,
     clearSpeechError,
@@ -75,7 +76,13 @@ export function FloatingSpeechController() {
               }`}
               aria-hidden="true"
             />
-            <span>{isPaused ? 'ההקראה מושהית' : 'מקריא כעת'}</span>
+            <span>
+              {isPaused
+                ? 'ההקראה מושהית'
+                : activePlaybackKind === 'studio'
+                  ? 'מקריא בקול איכותי'
+                  : 'מקריא כעת'}
+            </span>
           </div>
           {currentText && (
             <p className="text-[11px] text-slate-600 truncate leading-snug mt-0.5">

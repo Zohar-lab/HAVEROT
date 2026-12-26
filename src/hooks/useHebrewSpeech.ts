@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import {
+  resolveAudioSequence,
+  STUDIO_AUDIO_COUNT,
+} from '../data/audioDictionary';
 import { stripNiqqud } from '../data/symbolNiqqud';
 
 const SPEECH_STORAGE_KEY = 'kesher_haifa_speech_enabled';
 const SPEECH_RATE_STORAGE_KEY = 'kesher_haifa_speech_rate';
 const SPEECH_VOICE_STORAGE_KEY = 'kesher_haifa_speech_voice';
+const SPEECH_SOURCE_STORAGE_KEY = 'kesher_haifa_speech_source';
 
-export const SPEECH_RATES = [0.7, 0.85, 1.0, 1.2] as const;
+export const SPEECH_RATES = [0.5, 0.65, 0.8, 0.9, 1.0, 1.2] as const;
 export type SpeechRate = (typeof SPEECH_RATES)[number];
-
+export type VoiceSource = 'studio' | 'browser';
 export type SpeechStatus = 'idle' | 'speaking' | 'paused';
+export type PlaybackKind = 'studio' | 'browser' | null;
 
 export interface VoiceOption {
   voiceURI: string;
@@ -23,6 +29,9 @@ interface SpeechSnapshot {
   speechError: string | null;
   rate: SpeechRate;
   voiceURI: string;
+  voiceSource: VoiceSource;
+  activePlaybackKind: PlaybackKind;
+  studioAudioCount: number;
   hebrewVoices: VoiceOption[];
   supported: boolean;
 }
@@ -40,12 +49,14 @@ function loadInitialSpeechEnabled(): boolean {
 
 function loadInitialRate(): SpeechRate {
   try {
-    if (typeof localStorage === 'undefined') return 0.85;
+    if (typeof localStorage === 'undefined') return 0.8;
     const raw = Number(localStorage.getItem(SPEECH_RATE_STORAGE_KEY));
     if (SPEECH_RATES.includes(raw as SpeechRate)) return raw as SpeechRate;
-    return 0.85;
+    if (raw === 0.7) return 0.65;
+    if (raw === 0.85) return 0.8;
+    return 0.8;
   } catch {
-    return 0.85;
+    return 0.8;
   }
 }
 
@@ -58,12 +69,26 @@ function loadInitialVoiceURI(): string {
   }
 }
 
+function loadInitialVoiceSource(): VoiceSource {
+  try {
+    if (typeof localStorage === 'undefined') return 'studio';
+    const raw = localStorage.getItem(SPEECH_SOURCE_STORAGE_KEY);
+    return raw === 'browser' ? 'browser' : 'studio';
+  } catch {
+    return 'studio';
+  }
+}
+
 function canUseSynth(): boolean {
   return (
     typeof window !== 'undefined' &&
     'speechSynthesis' in window &&
     typeof SpeechSynthesisUtterance !== 'undefined'
   );
+}
+
+function canUseAudio(): boolean {
+  return typeof window !== 'undefined' && typeof Audio !== 'undefined';
 }
 
 function isHebrewVoice(v: SpeechSynthesisVoice): boolean {
@@ -95,19 +120,47 @@ function pickBestHebrewVoice(
   return heVoices.find((v) => v.localService) || heVoices[0];
 }
 
+function applyAudioPitchPreservation(audio: HTMLAudioElement, targetRate: number) {
+  audio.playbackRate = targetRate;
+  const anyAudio = audio as HTMLAudioElement & {
+    preservesPitch?: boolean;
+    mozPreservesPitch?: boolean;
+    webkitPreservesPitch?: boolean;
+  };
+  if ('preservesPitch' in anyAudio) anyAudio.preservesPitch = true;
+  if ('mozPreservesPitch' in anyAudio) anyAudio.mozPreservesPitch = true;
+  if ('webkitPreservesPitch' in anyAudio) anyAudio.webkitPreservesPitch = true;
+}
+
 let speechEnabled = loadInitialSpeechEnabled();
 let rate: SpeechRate = loadInitialRate();
 let voiceURI = loadInitialVoiceURI();
+let voiceSource: VoiceSource = loadInitialVoiceSource();
 let hebrewVoices: VoiceOption[] = [];
 let status: SpeechStatus = 'idle';
 let currentText = '';
 let lastSpokenText = '';
 let speechError: string | null = null;
+let activePlaybackKind: PlaybackKind = null;
 let utteranceGen = 0;
+
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
+let audioQueue: string[] = [];
+let audioQueueIndex = 0;
+let audioGapTimer: number | null = null;
 let speakDelayTimer: number | null = null;
 let watchdogTimer: number | null = null;
 let errorClearTimer: number | null = null;
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (!canUseAudio()) return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+  }
+  return sharedAudio;
+}
 
 let snapshot: SpeechSnapshot = {
   speechEnabled,
@@ -116,8 +169,11 @@ let snapshot: SpeechSnapshot = {
   speechError,
   rate,
   voiceURI,
+  voiceSource,
+  activePlaybackKind,
+  studioAudioCount: STUDIO_AUDIO_COUNT,
   hebrewVoices,
-  supported: canUseSynth(),
+  supported: canUseSynth() || canUseAudio(),
 };
 
 const listeners = new Set<() => void>();
@@ -130,8 +186,11 @@ function emit() {
     speechError,
     rate,
     voiceURI,
+    voiceSource,
+    activePlaybackKind,
+    studioAudioCount: STUDIO_AUDIO_COUNT,
     hebrewVoices,
-    supported: canUseSynth(),
+    supported: canUseSynth() || canUseAudio(),
   };
   for (const listener of listeners) {
     listener();
@@ -182,6 +241,10 @@ function refreshVoices(): void {
 }
 
 function clearTimers() {
+  if (audioGapTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(audioGapTimer);
+    audioGapTimer = null;
+  }
   if (speakDelayTimer !== null && typeof window !== 'undefined') {
     window.clearTimeout(speakDelayTimer);
     speakDelayTimer = null;
@@ -192,6 +255,21 @@ function clearTimers() {
   }
 }
 
+function stopAudioOnly() {
+  audioQueue = [];
+  audioQueueIndex = 0;
+  if (sharedAudio) {
+    try {
+      sharedAudio.onended = null;
+      sharedAudio.onerror = null;
+      sharedAudio.pause();
+      sharedAudio.currentTime = 0;
+    } catch {
+      // Ignore audio reset errors
+    }
+  }
+}
+
 function startWatchdog(gen: number, startedAtMs: number) {
   if (watchdogTimer !== null && typeof window !== 'undefined') {
     window.clearInterval(watchdogTimer);
@@ -199,19 +277,19 @@ function startWatchdog(gen: number, startedAtMs: number) {
   }
   if (!canUseSynth()) return;
   watchdogTimer = window.setInterval(() => {
-    if (gen !== utteranceGen) {
+    if (gen !== utteranceGen || activePlaybackKind !== 'browser') {
       if (watchdogTimer !== null) {
         window.clearInterval(watchdogTimer);
         watchdogTimer = null;
       }
       return;
     }
-    // Give slower browser TTS engines a brief grace period to begin speaking
     if (Date.now() - startedAtMs < 1400) return;
     try {
       const synth = window.speechSynthesis;
       if (status === 'speaking' && !synth.speaking && !synth.pending && !synth.paused) {
         activeUtterance = null;
+        activePlaybackKind = null;
         status = 'idle';
         currentText = '';
         if (watchdogTimer !== null) {
@@ -246,9 +324,21 @@ function mapSpeechErrorMessage(errorCode: string): string {
   }
 }
 
-function dispatchUtterance(cleaned: string, gen: number, allowVoiceRetry: boolean): void {
-  if (gen !== utteranceGen || !canUseSynth()) return;
+function dispatchBrowserUtterance(
+  cleaned: string,
+  gen: number,
+  allowVoiceRetry: boolean,
+): void {
+  if (gen !== utteranceGen) return;
+  if (!canUseSynth()) {
+    activePlaybackKind = null;
+    status = 'idle';
+    currentText = '';
+    setSpeechError('הדפדפן הנוכחי אינו תומך בהקראה קולית למילים חופשיות.');
+    return;
+  }
 
+  activePlaybackKind = 'browser';
   try {
     const synth = window.speechSynthesis;
     if (synth.paused) {
@@ -268,7 +358,6 @@ function dispatchUtterance(cleaned: string, gen: number, allowVoiceRetry: boolea
       utter.lang = chosen.lang || 'he-IL';
     }
 
-    // Hold a module-level reference so Chromium/WebKit cannot GC mid-speech
     activeUtterance = utter;
 
     utter.onstart = () => {
@@ -298,6 +387,7 @@ function dispatchUtterance(cleaned: string, gen: number, allowVoiceRetry: boolea
     utter.onend = () => {
       if (gen !== utteranceGen) return;
       activeUtterance = null;
+      activePlaybackKind = null;
       status = 'idle';
       currentText = '';
       clearTimers();
@@ -312,7 +402,6 @@ function dispatchUtterance(cleaned: string, gen: number, allowVoiceRetry: boolea
         return;
       }
 
-      // If a specific selected/cloud voice failed, retry once with default engine voice
       if (
         allowVoiceRetry &&
         chosen &&
@@ -320,11 +409,12 @@ function dispatchUtterance(cleaned: string, gen: number, allowVoiceRetry: boolea
           errCode === 'network' ||
           errCode === 'voice-unavailable')
       ) {
-        dispatchUtterance(cleaned, gen, false);
+        dispatchBrowserUtterance(cleaned, gen, false);
         return;
       }
 
       activeUtterance = null;
+      activePlaybackKind = null;
       status = 'idle';
       currentText = '';
       clearTimers();
@@ -336,6 +426,7 @@ function dispatchUtterance(cleaned: string, gen: number, allowVoiceRetry: boolea
   } catch {
     if (gen !== utteranceGen) return;
     activeUtterance = null;
+    activePlaybackKind = null;
     status = 'idle';
     currentText = '';
     clearTimers();
@@ -343,10 +434,73 @@ function dispatchUtterance(cleaned: string, gen: number, allowVoiceRetry: boolea
   }
 }
 
+function playStudioQueueItem(cleanedFallback: string, gen: number): void {
+  if (gen !== utteranceGen) return;
+  const audio = getSharedAudio();
+  if (!audio) {
+    dispatchBrowserUtterance(cleanedFallback, gen, true);
+    return;
+  }
+
+  const nextUrl = audioQueue[audioQueueIndex];
+  if (!nextUrl) {
+    activePlaybackKind = null;
+    status = 'idle';
+    currentText = '';
+    clearTimers();
+    emit();
+    return;
+  }
+
+  activePlaybackKind = 'studio';
+  audio.onended = () => {
+    if (gen !== utteranceGen) return;
+    audioQueueIndex += 1;
+    if (audioQueueIndex < audioQueue.length) {
+      // Natural crisp pause between chained studio words
+      const gapMs = Math.round(45 / Math.max(0.5, rate));
+      audioGapTimer = window.setTimeout(() => {
+        audioGapTimer = null;
+        playStudioQueueItem(cleanedFallback, gen);
+      }, gapMs);
+    } else {
+      activePlaybackKind = null;
+      status = 'idle';
+      currentText = '';
+      clearTimers();
+      emit();
+    }
+  };
+
+  audio.onerror = () => {
+    if (gen !== utteranceGen) return;
+    // Gracefully fall back to browser speech if an MP3 clip fails to load
+    stopAudioOnly();
+    dispatchBrowserUtterance(cleanedFallback, gen, true);
+  };
+
+  try {
+    audio.src = nextUrl;
+    applyAudioPitchPreservation(audio, rate);
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        if (gen !== utteranceGen) return;
+        stopAudioOnly();
+        dispatchBrowserUtterance(cleanedFallback, gen, true);
+      });
+    }
+  } catch {
+    stopAudioOnly();
+    dispatchBrowserUtterance(cleanedFallback, gen, true);
+  }
+}
+
 export function stopSpeech(): void {
   utteranceGen += 1;
   activeUtterance = null;
   clearTimers();
+  stopAudioOnly();
   if (canUseSynth()) {
     try {
       const synth = window.speechSynthesis;
@@ -357,7 +511,8 @@ export function stopSpeech(): void {
       // Ignore browser cancel errors
     }
   }
-  if (status !== 'idle' || currentText !== '') {
+  if (status !== 'idle' || currentText !== '' || activePlaybackKind !== null) {
+    activePlaybackKind = null;
     status = 'idle';
     currentText = '';
     emit();
@@ -369,37 +524,59 @@ export function speakHebrew(rawText: string, force = false): void {
   const cleaned = stripNiqqud(rawText).replace(/\s+/g, ' ').trim();
   if (!cleaned) return;
 
-  if (!canUseSynth()) {
-    setSpeechError('הדפדפן הנוכחי אינו תומך בהקראה קולית.');
-    return;
-  }
-
   const gen = ++utteranceGen;
   lastSpokenText = cleaned;
   currentText = cleaned;
   speechError = null;
   status = 'speaking';
   clearTimers();
+  stopAudioOnly();
 
-  const synth = window.speechSynthesis;
-  const wasBusy = synth.speaking || synth.pending || synth.paused;
+  // Cancel any active browser synthesis before starting new playback
+  let wasSynthBusy = false;
+  if (canUseSynth()) {
+    const synth = window.speechSynthesis;
+    wasSynthBusy = synth.speaking || synth.pending || synth.paused;
+    if (wasSynthBusy) {
+      try {
+        synth.cancel();
+      } catch {
+        // Ignore cancel errors
+      }
+    }
+  }
 
+  // Prefer saved high-quality studio Hebrew recordings when enabled and available
+  const studioClips =
+    voiceSource === 'studio' && canUseAudio() ? resolveAudioSequence(cleaned) : null;
+
+  if (studioClips && studioClips.length > 0) {
+    activePlaybackKind = 'studio';
+    audioQueue = studioClips;
+    audioQueueIndex = 0;
+    emit();
+    playStudioQueueItem(cleaned, gen);
+    return;
+  }
+
+  if (!canUseSynth()) {
+    activePlaybackKind = null;
+    status = 'idle';
+    currentText = '';
+    setSpeechError('הדפדפן הנוכחי אינו תומך בהקראה קולית למילים שאינן במילון.');
+    return;
+  }
+
+  activePlaybackKind = 'browser';
   emit();
 
-  if (wasBusy) {
-    try {
-      synth.cancel();
-    } catch {
-      // Ignore cancel errors
-    }
-    // Chrome/Edge/Safari drop the next utterance if speak() runs synchronously after cancel()
+  if (wasSynthBusy) {
     speakDelayTimer = window.setTimeout(() => {
       speakDelayTimer = null;
-      dispatchUtterance(cleaned, gen, true);
+      dispatchBrowserUtterance(cleaned, gen, true);
     }, 60);
   } else {
-    // Keep synchronous speak() on idle so iOS Safari preserves user-gesture activation
-    dispatchUtterance(cleaned, gen, true);
+    dispatchBrowserUtterance(cleaned, gen, true);
   }
 }
 
@@ -410,6 +587,14 @@ export function setSpeechRate(nextRate: SpeechRate): void {
   } catch {
     // Ignore storage errors
   }
+  // Apply speed change instantaneously to active studio audio playback
+  if (sharedAudio && activePlaybackKind === 'studio') {
+    try {
+      applyAudioPitchPreservation(sharedAudio, nextRate);
+    } catch {
+      // Ignore playbackRate errors
+    }
+  }
   emit();
 }
 
@@ -417,7 +602,8 @@ export function cycleSpeechRate(): void {
   const idx = SPEECH_RATES.indexOf(rate);
   const next = SPEECH_RATES[(idx + 1) % SPEECH_RATES.length];
   setSpeechRate(next);
-  if (status !== 'idle' && (lastSpokenText || currentText)) {
+  // For browser speech, restart so the new speed takes effect immediately
+  if (status !== 'idle' && activePlaybackKind === 'browser' && (lastSpokenText || currentText)) {
     speakHebrew(lastSpokenText || currentText, true);
   }
 }
@@ -432,31 +618,72 @@ export function setSpeechVoiceURI(nextURI: string): void {
   emit();
 }
 
-export function pauseSpeech(): void {
-  if (status !== 'speaking' || !canUseSynth()) return;
+export function setSpeechVoiceSource(nextSource: VoiceSource): void {
+  voiceSource = nextSource;
   try {
-    window.speechSynthesis.pause();
-    status = 'paused';
-    if (watchdogTimer !== null) {
-      window.clearInterval(watchdogTimer);
-      watchdogTimer = null;
-    }
-    emit();
+    localStorage.setItem(SPEECH_SOURCE_STORAGE_KEY, nextSource);
   } catch {
-    // Ignore pause errors
+    // Ignore storage errors
+  }
+  emit();
+}
+
+export function pauseSpeech(): void {
+  if (status !== 'speaking') return;
+  if (activePlaybackKind === 'studio' && sharedAudio) {
+    try {
+      sharedAudio.pause();
+      if (audioGapTimer !== null) {
+        window.clearTimeout(audioGapTimer);
+        audioGapTimer = null;
+      }
+      status = 'paused';
+      emit();
+    } catch {
+      // Ignore pause errors
+    }
+    return;
+  }
+  if (canUseSynth()) {
+    try {
+      window.speechSynthesis.pause();
+      status = 'paused';
+      if (watchdogTimer !== null) {
+        window.clearInterval(watchdogTimer);
+        watchdogTimer = null;
+      }
+      emit();
+    } catch {
+      // Ignore pause errors
+    }
   }
 }
 
 export function resumeSpeech(): void {
-  if (status !== 'paused' || !canUseSynth()) return;
-  try {
-    window.speechSynthesis.resume();
-    status = 'speaking';
-    startWatchdog(utteranceGen, Date.now());
-    emit();
-  } catch {
-    if (lastSpokenText) {
-      speakHebrew(lastSpokenText, true);
+  if (status !== 'paused') return;
+  if (activePlaybackKind === 'studio' && sharedAudio) {
+    try {
+      if (sharedAudio.ended && audioQueueIndex < audioQueue.length) {
+        playStudioQueueItem(lastSpokenText || currentText, utteranceGen);
+      } else {
+        applyAudioPitchPreservation(sharedAudio, rate);
+        void sharedAudio.play();
+      }
+      status = 'speaking';
+      emit();
+    } catch {
+      if (lastSpokenText) speakHebrew(lastSpokenText, true);
+    }
+    return;
+  }
+  if (canUseSynth()) {
+    try {
+      window.speechSynthesis.resume();
+      status = 'speaking';
+      startWatchdog(utteranceGen, Date.now());
+      emit();
+    } catch {
+      if (lastSpokenText) speakHebrew(lastSpokenText, true);
     }
   }
 }
@@ -521,9 +748,9 @@ function getSnapshot(): SpeechSnapshot {
 }
 
 /**
- * Shared Hebrew text-to-speech playback hook backed by a global store
- * so the floating translucent speech controller stays synchronized across
- * every window, gate, and modal.
+ * Shared Hebrew speech hook combining pre-generated studio-quality Hebrew MP3
+ * recordings (with pitch-preserved speed down to 0.5×) and hardened browser
+ * SpeechSynthesis fallback for free-typed words.
  */
 export function useHebrewSpeech() {
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
@@ -544,6 +771,9 @@ export function useHebrewSpeech() {
     supported: state.supported,
     rate: state.rate,
     voiceURI: state.voiceURI,
+    voiceSource: state.voiceSource,
+    activePlaybackKind: state.activePlaybackKind,
+    studioAudioCount: state.studioAudioCount,
     hebrewVoices: state.hebrewVoices,
     isActive: state.status !== 'idle',
     toggleSpeech: toggleSpeechEnabled,
@@ -552,6 +782,7 @@ export function useHebrewSpeech() {
     setRate: setSpeechRate,
     cycleRate: cycleSpeechRate,
     setVoiceURI: setSpeechVoiceURI,
+    setVoiceSource: setSpeechVoiceSource,
     speak,
     stop: stopSpeech,
     pause: pauseSpeech,

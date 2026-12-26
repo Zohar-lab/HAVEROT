@@ -13,7 +13,11 @@ import {
   type NiqqudMode,
   type SymbolSize,
 } from '../hooks/useAccessibilitySettings';
-import { SPEECH_RATES, useHebrewSpeech, type SpeechRate } from '../hooks/useHebrewSpeech';
+import {
+  SPEECH_RATES,
+  useHebrewSpeech,
+  type SpeechRate,
+} from '../hooks/useHebrewSpeech';
 
 interface AccessibilityModalProps {
   open: boolean;
@@ -34,8 +38,10 @@ const NIQQUD_OPTIONS: Array<{ id: NiqqudMode; label: string }> = [
 ];
 
 const RATE_LABELS: Record<SpeechRate, string> = {
-  0.7: 'איטי',
-  0.85: 'רגוע',
+  0.5: 'איטי מאוד',
+  0.65: 'איטי',
+  0.8: 'רגוע',
+  0.9: 'מתון',
   1: 'רגיל',
   1.2: 'מהיר',
 };
@@ -53,9 +59,12 @@ export function AccessibilityModal({
     setSpeechEnabled,
     rate,
     voiceURI,
+    voiceSource,
+    studioAudioCount,
     hebrewVoices,
     setRate,
     setVoiceURI,
+    setVoiceSource,
     speak,
   } = useHebrewSpeech();
 
@@ -193,7 +202,7 @@ export function AccessibilityModal({
               </span>
               <button
                 type="button"
-                onClick={() => speak('שלום! אני מוכן לשוחח בעזרת סמלים.', true)}
+                onClick={() => speak('בוקר טוב לכולם', true)}
                 className="text-xs font-semibold text-blue-700 hover:text-blue-800 cursor-pointer"
               >
                 נסה הקראה
@@ -221,8 +230,45 @@ export function AccessibilityModal({
             )}
 
             <div className="space-y-1.5">
-              <span className="text-xs font-semibold text-slate-600 block">מהירות הקראה</span>
-              <div className="grid grid-cols-4 gap-1.5 bg-slate-100 p-1 rounded-xl">
+              <span className="text-xs font-semibold text-slate-600 block">
+                מקור קול להקראה
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setVoiceSource('studio')}
+                  className={`py-2 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                    voiceSource === 'studio'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  קול איכותי שמור ({studioAudioCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVoiceSource('browser')}
+                  className={`py-2 px-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                    voiceSource === 'browser'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  קול הדפדפן בלבד
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                {voiceSource === 'studio'
+                  ? 'לכל מילות המילון, הקטגוריות ותבניות השיעור מושמעות הקלטות אולפן איכותיות בעברית (עובדות גם ללא חיבור וללא קול עברי בדפדפן). מילים חופשיות עוברות אוטומטית לקול הדפדפן.'
+                  : 'משתמש בקול המובנה של הדפדפן והמערכת בלבד.'}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-slate-600 block">
+                מהירות הקראה (כולל איטי במיוחד)
+              </span>
+              <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
                 {SPEECH_RATES.map((r) => {
                   const active = rate === r;
                   return (
@@ -230,7 +276,7 @@ export function AccessibilityModal({
                       key={r}
                       type="button"
                       onClick={() => setRate(r)}
-                      className={`py-2 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                         active ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -243,7 +289,7 @@ export function AccessibilityModal({
 
             <div className="space-y-1.5">
               <label htmlFor="hebrew-voice-select" className="text-xs font-semibold text-slate-600 block">
-                בחירת קול עברי
+                קול גיבוי בדפדפן (למילים חופשיות)
               </label>
               <select
                 id="hebrew-voice-select"
@@ -260,7 +306,7 @@ export function AccessibilityModal({
               </select>
               {hebrewVoices.length === 0 && (
                 <p className="text-[11px] text-slate-500">
-                  הדפדפן ישתמש בקול העברי המובנה של המערכת בעת ההקראה.
+                  המילון מושמע מההקלטות השמורות באיכות גבוהה. למילים חופשיות הדפדפן ישתמש בקול העברי המובנה במכשיר.
                 </p>
               )}
             </div>
@@ -272,7 +318,8 @@ export function AccessibilityModal({
             type="button"
             onClick={() => {
               resetSettings();
-              setRate(0.85);
+              setRate(0.8);
+              setVoiceSource('studio');
               setVoiceURI('');
             }}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded-xl cursor-pointer transition-colors"
