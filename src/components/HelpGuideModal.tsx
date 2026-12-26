@@ -40,13 +40,18 @@ export function HelpGuideModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTopicId, setActiveTopicId] = useState<HelpTopicId | null>(initialTopicId);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const wasOpenRef = useRef(false);
   const { speak } = useHebrewSpeech();
 
   useEffect(() => {
     if (!open) {
-      stopSpeech();
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        stopSpeech();
+      }
       return;
     }
+    wasOpenRef.current = true;
     if (initialTopicId) {
       const targetAud = resolveTopicAudience(initialTopicId, defaultAudience);
       setAudience(targetAud);
@@ -60,7 +65,9 @@ export function HelpGuideModal({
 
   useEffect(() => {
     return () => {
-      stopSpeech();
+      if (wasOpenRef.current) {
+        stopSpeech();
+      }
     };
   }, []);
 

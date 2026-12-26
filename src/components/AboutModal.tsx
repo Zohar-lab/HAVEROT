@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -32,22 +32,28 @@ export function AboutModal({
   onOpenFeedback,
 }: AboutModalProps) {
   const [copied, setCopied] = useState(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) {
-      stopSpeech();
-      return;
+    if (open) {
+      wasOpenRef.current = true;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') onClose();
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      stopSpeech();
+    }
   }, [open, onClose]);
 
   useEffect(() => {
     return () => {
-      stopSpeech();
+      if (wasOpenRef.current) {
+        stopSpeech();
+      }
     };
   }, []);
 

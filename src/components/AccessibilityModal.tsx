@@ -46,8 +46,18 @@ export function AccessibilityModal({
   defaultNiqqudForRole,
 }: AccessibilityModalProps) {
   const { settings, updateSettings, resetSettings } = useAccessibilitySettings();
-  const { speechEnabled, setSpeechEnabled, rate, voiceURI, hebrewVoices, setRate, setVoiceURI, speak } =
-    useHebrewSpeech();
+  const {
+    speechEnabled,
+    speechError,
+    supported,
+    setSpeechEnabled,
+    rate,
+    voiceURI,
+    hebrewVoices,
+    setRate,
+    setVoiceURI,
+    speak,
+  } = useHebrewSpeech();
 
   useEffect(() => {
     if (!open) return;
@@ -197,6 +207,18 @@ export function AccessibilityModal({
               checked={speechEnabled}
               onToggle={() => setSpeechEnabled(!speechEnabled)}
             />
+
+            {!supported && (
+              <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                הדפדפן הנוכחי אינו תומך בהקראה קולית. נסו לפתוח בדפדפן Chrome, Edge או Safari עדכני.
+              </p>
+            )}
+
+            {speechError && (
+              <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                {speechError}
+              </p>
+            )}
 
             <div className="space-y-1.5">
               <span className="text-xs font-semibold text-slate-600 block">מהירות הקראה</span>

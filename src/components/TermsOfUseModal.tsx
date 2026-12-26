@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -59,21 +59,26 @@ export function TermsOfUseModal({
   const [checked, setChecked] = useState(false);
   const [viewTab, setViewTab] = useState<'teacher' | 'student'>(defaultAudience);
   const [gateAudience, setGateAudience] = useState<'teacher' | 'student'>(defaultAudience);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (open) {
+      wasOpenRef.current = true;
       setChecked(false);
       const nextAudience = isStaff || preferTeacher ? 'teacher' : 'student';
       setViewTab(nextAudience);
       setGateAudience(nextAudience);
-    } else {
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
       stopSpeech();
     }
   }, [open, isStaff, preferTeacher]);
 
   useEffect(() => {
     return () => {
-      stopSpeech();
+      if (wasOpenRef.current) {
+        stopSpeech();
+      }
     };
   }, []);
 

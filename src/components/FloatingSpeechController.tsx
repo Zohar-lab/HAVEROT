@@ -1,15 +1,50 @@
-import { Pause, Play, RotateCcw, Square, Volume2 } from 'lucide-react';
+import { AlertTriangle, Pause, Play, RotateCcw, Square, Volume2, X } from 'lucide-react';
 import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
 
 /**
  * Translucent floating speech control bar rendered above all windows and modals
- * while Hebrew text-to-speech is speaking or paused.
+ * while Hebrew text-to-speech is speaking, paused, or reporting an error.
  */
 export function FloatingSpeechController() {
-  const { status, currentText, rate, isActive, cycleRate, togglePause, restart, stop } =
-    useHebrewSpeech();
+  const {
+    status,
+    currentText,
+    speechError,
+    rate,
+    isActive,
+    clearSpeechError,
+    cycleRate,
+    togglePause,
+    restart,
+    stop,
+  } = useHebrewSpeech();
 
-  if (!isActive) return null;
+  if (!isActive && !speechError) return null;
+
+  if (!isActive && speechError) {
+    return (
+      <div
+        dir="rtl"
+        role="alert"
+        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] w-[calc(100vw-1.5rem)] max-w-lg pointer-events-auto"
+      >
+        <div className="bg-rose-50/95 backdrop-blur-md border border-rose-200 shadow-[0_10px_28px_rgba(15,23,42,0.14)] rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+          <p className="flex-1 text-xs font-semibold text-rose-900 leading-snug">
+            {speechError}
+          </p>
+          <button
+            type="button"
+            onClick={clearSpeechError}
+            aria-label="סגור הודעת שגיאה"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-600 hover:bg-rose-100 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const isPaused = status === 'paused';
 
