@@ -36,6 +36,7 @@ import {
   Search,
   Send,
   Shield,
+  SlidersHorizontal,
   Trash2,
   Volume2,
   VolumeX,
@@ -50,6 +51,7 @@ import {
   WORD_TO_EMOJI,
 } from '../data/symbols';
 import { getDisplaySentence, getDisplayWord } from '../data/symbolNiqqud';
+import { resolveUseNiqqud, useAccessibilitySettings } from '../hooks/useAccessibilitySettings';
 import { stopSpeech, useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import { P2P_ENABLED, useLanPeer } from '../hooks/useLanPeer';
 import { useRoomEncryption } from '../hooks/useRoomEncryption';
@@ -78,6 +80,7 @@ import {
   clearGatewayBlock,
   closeAndWipeRoom,
   createModerationAlert,
+  deleteCustomSymbol,
   deleteRoomMessage,
   isStaffRole,
   logFloodIncident,
@@ -86,8 +89,15 @@ import {
   triggerGatewayBlock,
   updateUserStationLabel,
 } from '../lib/workspaceService';
-import { ANTI_FLOOD_LIMITS, formatOrgAddress, LIMITS, sanitizeStationCode } from '../lib/validation';
+import {
+  ANTI_FLOOD_LIMITS,
+  formatOrgAddress,
+  getTenantDomain,
+  LIMITS,
+  sanitizeStationCode,
+} from '../lib/validation';
 import type {
+  CustomSymbolDoc,
   DecryptedMessage,
   EncryptedPayload,
   FeedbackSource,
@@ -115,10 +125,13 @@ import {
 } from '../lib/sentenceCompleter';
 import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
+import { AccessibilityModal } from './AccessibilityModal';
 import { AdminPanelModal } from './AdminPanelModal';
+import { CustomSymbolModal } from './CustomSymbolModal';
 import { FloodAlertModal } from './FloodAlertModal';
 import { HelpGuideModal } from './HelpGuideModal';
 import { InfoHelpButton } from './InfoHelpButton';
+import { LessonTemplatesModal } from './LessonTemplatesModal';
 import { LicenseBadges } from './LicenseBadges';
 import { NewConversationModal } from './NewConversationModal';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -162,8 +175,14 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const isStaff = isStaffRole(me.role);
   const isStudent = !isStaff;
+  const tenantDomain = useMemo(() => getTenantDomain(me.domain), [me.domain]);
+  const { settings: a11ySettings } = useAccessibilitySettings();
+  const effectiveNiqqud = resolveUseNiqqud(a11ySettings.niqqudMode, isStudent);
+  const isFocusMode = a11ySettings.focusMode;
+
   const [rooms, setRooms] = useState<RoomDoc[]>([]);
   const [staffRooms, setStaffRooms] = useState<RoomDoc[]>([]);
+  const [customSymbols, setCustomSymbols] = useState<CustomSymbolDoc[]>([]);
   const [alerts, setAlerts] = useState<ModerationAlertDoc[]>([]);
   const [moderationWords, setModerationWords] = useState<string[]>(DEFAULT_BLOCKED_WORDS);
   const [blockSending, setBlockSending] = useState(true);
@@ -198,6 +217,9 @@ export function WorkspaceShell({
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [a11yOpen, setA11yOpen] = useState(false);
+  const [customSymOpen, setCustomSymOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackSource, setFeedbackSource] = useState<FeedbackSource>('about');
@@ -468,13 +490,16 @@ export function WorkspaceShell({
     return unsubscribe;
   }, []);
 
-  // Staff-only live subscription for all rooms (approval queue & monitoring)
+  // Staff-only live subscription for rooms (Super Admin = all domains; Teacher = own domain only)
   useEffect(() => {
     if (!isStaff) {
       setStaffRooms([]);
       return;
     }
-    const q = query(collection(db, 'rooms'), limit(100));
+    const q =
+      me.role === 'super_admin'
+        ? query(collection(db, 'rooms'), limit(100))
+        : query(collection(db, 'rooms'), where('domain', '==', tenantDomain), limit(100));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -485,7 +510,28 @@ export function WorkspaceShell({
       },
     );
     return unsubscribe;
-  }, [isStaff]);
+  }, [isStaff, me.role, tenantDomain]);
+
+  // Same-domain live subscription for teacher-created custom symbols
+  useEffect(() => {
+    const q = query(
+      collection(db, 'customSymbols'),
+      where('domain', '==', tenantDomain),
+      limit(100),
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as CustomSymbolDoc);
+        list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setCustomSymbols(list);
+      },
+      () => {
+        // Non-fatal fallback
+      },
+    );
+    return unsubscribe;
+  }, [tenantDomain]);
 
   // Staff-only live subscription for offensive/violent language alerts
   useEffect(() => {
@@ -1374,27 +1420,46 @@ export function WorkspaceShell({
 
             <button
               type="button"
-              onClick={() => openHelp('getting-started')}
-              aria-label="מדריך שימוש"
-              title={isStudent ? 'מַדְרִיךְ וְעֶזְרָה' : 'מדריך שימוש'}
-              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-semibold text-xs border border-slate-200 hover:border-blue-200 transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => setA11yOpen(true)}
+              aria-label="הגדרות נגישות, ניקוד ותצוגה"
+              title="נגישות, ניקוד והקראה"
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl font-semibold text-xs border transition-colors cursor-pointer whitespace-nowrap ${
+                isFocusMode || a11ySettings.highContrast || a11ySettings.largeText
+                  ? 'bg-[#F0F7FC] border-[#99C2E6] text-[#173D5C]'
+                  : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+              }`}
             >
-              <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-              <span className="hidden md:inline">{isStudent ? 'מַדְרִיךְ' : 'מדריך'}</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#2571AD]" />
+              <span className="hidden md:inline">{effectiveNiqqud ? 'נְגִישׁוּת' : 'נגישות'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setAboutOpen(true)}
-              aria-label="אודות ופרטי מפתח"
-              title={isStudent ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <HeartHandshake className="w-3.5 h-3.5 text-[#2B8255]" />
-              <span className="hidden md:inline">{isStudent ? 'אוֹדוֹת' : 'אודות'}</span>
-            </button>
+            {!isFocusMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openHelp('getting-started')}
+                  aria-label="מדריך שימוש"
+                  title={effectiveNiqqud ? 'מַדְרִיךְ וְעֶזְרָה' : 'מדריך שימוש'}
+                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-semibold text-xs border border-slate-200 hover:border-blue-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                  <span className="hidden md:inline">{effectiveNiqqud ? 'מַדְרִיךְ' : 'מדריך'}</span>
+                </button>
 
-            <PWAInstallButton compact />
+                <button
+                  type="button"
+                  onClick={() => setAboutOpen(true)}
+                  aria-label="אודות ופרטי מפתח"
+                  title={effectiveNiqqud ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}
+                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <HeartHandshake className="w-3.5 h-3.5 text-[#2B8255]" />
+                  <span className="hidden md:inline">{effectiveNiqqud ? 'אוֹדוֹת' : 'אודות'}</span>
+                </button>
+
+                <PWAInstallButton compact />
+              </>
+            )}
 
             <div className="inline-flex items-center gap-0.5">
               <button
@@ -1981,7 +2046,7 @@ export function WorkspaceShell({
             {canSendInRoom && (
               <SentenceSuggestionBar
                 suggestions={sentenceSuggestions}
-                useNiqqud={isStudent}
+                useNiqqud={effectiveNiqqud}
                 disabled={!canSendInRoom}
                 isPrefixMode={isPrefixTyping}
                 canResetHabits={canResetHabits}
@@ -2133,7 +2198,22 @@ export function WorkspaceShell({
             onSelectSymbol={handleSelectSymbol}
             onSelectFamily={(label) => speak(label)}
             onOpenHelp={openHelp}
-            useNiqqud={isStudent}
+            onOpenTemplates={() => setTemplatesOpen(true)}
+            onOpenAddCustom={isStaff ? () => setCustomSymOpen(true) : undefined}
+            onDeleteCustom={
+              isStaff
+                ? (symbolId) => {
+                    void deleteCustomSymbol(symbolId)
+                      .then(() => showToast('הסמל האישי הוסר'))
+                      .catch((err) =>
+                        showToast(err instanceof Error ? err.message : 'שגיאה במחיקת הסמל'),
+                      );
+                  }
+                : undefined
+            }
+            customSymbols={customSymbols}
+            isStaff={isStaff}
+            useNiqqud={effectiveNiqqud}
             disabled={!canSendInRoom}
           />
         </div>
@@ -2546,6 +2626,41 @@ export function WorkspaceShell({
               : cooldownStatus.cooldownRemainingMs
         }
         onClose={() => setFloodModal((prev) => ({ ...prev, open: false }))}
+      />
+
+      {/* Accessibility, Niqqud, Display & Speech Modal */}
+      <AccessibilityModal
+        open={a11yOpen}
+        onClose={() => setA11yOpen(false)}
+        defaultNiqqudForRole={isStudent}
+      />
+
+      {/* Teacher Custom Domain Symbol Creator */}
+      <CustomSymbolModal
+        open={customSymOpen}
+        me={me}
+        onClose={() => setCustomSymOpen(false)}
+        onCreated={(word) => showToast(`הסמל "${word}" נוסף ללוח של הדומיין שלך`)}
+      />
+
+      {/* Ready-made Lesson Phrase Templates */}
+      <LessonTemplatesModal
+        open={templatesOpen}
+        useNiqqud={effectiveNiqqud}
+        onClose={() => setTemplatesOpen(false)}
+        onSelectPhrase={(phrase, emoji) => {
+          setSendError(null);
+          if (!canSendInRoom) {
+            speak(phrase);
+            return;
+          }
+          setComposerTokens((prev) => {
+            if (prev.length >= LIMITS.TOKEN_COUNT_MAX) return prev;
+            return [...prev, { word: phrase, emoji }];
+          });
+          speak(phrase);
+        }}
+        onSpeakPhrase={(phrase) => speak(phrase, true)}
       />
 
       {/* Clean subtle toast */}

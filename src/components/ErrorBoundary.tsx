@@ -23,7 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
       if (parsed.error?.toLowerCase().includes('quota exceeded')) {
         readable = 'מכסת השימוש היומית ב-Firebase הסתיימה. יש לנסות שוב לאחר חידוש המכסה.';
       } else if (parsed.error?.toLowerCase().includes('permission')) {
-        readable = 'אין הרשאה לבצע פעולה זו. ודא שהתחברת עם חשבון Google ארגוני מאומת (@edu-haifa.org).';
+        readable = 'אין הרשאה לבצע פעולה זו. ודא שהתחברת עם חשבון Google מאומת ושהפעולה היא בתוך הדומיין שלך.';
       }
     } catch {
       if (error.message && !error.message.startsWith('{')) {

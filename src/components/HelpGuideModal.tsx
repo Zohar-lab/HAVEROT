@@ -403,7 +403,7 @@ export function HelpGuideModal({
                   <HeartHandshake className="w-4 h-4" />
                   {isStudentTab
                     ? 'אוֹדוֹת הָאֲפְּלִיקַצְיָה וּפְרָטֵי הַמְּפַתֵּחַ'
-                    : 'אודות האפליקציה ופרטי המפתח (ZOHARRB@Gmail.com)'}
+                    : 'אודות האפליקציה ופרטי המפתח (zoharrb@gmail.com)'}
                 </button>
                 {!isStudentTab && onOpenFeedback && (
                   <button

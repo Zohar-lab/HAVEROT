@@ -39,14 +39,36 @@ service cloud.firestore {
     }
 
     function isValidDomain(domain) {
-      return domain is string && domain in ['edu-haifa.org', 'edu-haifa.org.il'];
+      return domain is string
+        && domain.size() >= 3
+        && domain.size() <= 80
+        && domain.lower().matches('^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$');
     }
 
     function isOrgEmail(email) {
       return email is string
         && email.size() >= 5
         && email.size() <= 120
-        && email.lower().matches('^[^@\\s]+@edu-haifa\\.org(\\.il)?$');
+        && email.lower().matches('^[^@\\s]+@[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$');
+    }
+
+    function emailDomain(email) {
+      return email.lower().split('@')[1];
+    }
+
+    function tenantDomainOf(domain) {
+      return domain.lower() in ['edu-haifa.org', 'edu-haifa.org.il']
+        ? 'edu-haifa.org'
+        : domain.lower();
+    }
+
+    function myTenantDomain() {
+      return tenantDomainOf(emailDomain(request.auth.token.email));
+    }
+
+    function isSameTenant(otherDomain) {
+      return isValidDomain(otherDomain)
+        && tenantDomainOf(otherDomain) == myTenantDomain();
     }
 
     function isOrgUser() {
@@ -303,6 +325,19 @@ service cloud.firestore {
         && (list.size() == 1 || (list[1] is string && isValidId(list[1]) && list[0] != list[1]));
     }
 
+    function isValidCustomSymbol(data) {
+      return data.keys().hasAll(['id', 'word', 'niqqudWord', 'emoji', 'familyId', 'domain', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'word', 'niqqudWord', 'emoji', 'familyId', 'domain', 'createdBy', 'createdAt'])
+        && isValidId(data.id)
+        && data.word is string && data.word.size() >= 1 && data.word.size() <= 30
+        && data.niqqudWord is string && data.niqqudWord.size() <= 48
+        && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+        && data.familyId is string && data.familyId.size() >= 1 && data.familyId.size() <= 32
+        && isValidDomain(data.domain)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
     function isValidRoom(data) {
       return data.keys().hasAll([
           'roomId', 'type', 'title', 'createdBy', 'participantIds',
@@ -312,7 +347,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'roomId', 'type', 'title', 'createdBy', 'participantIds',
           'lastMessageText', 'lastMessageSenderId', 'status', 'stationCode',
-          'createdAt', 'updatedAt', 'lastMessageAt'
+          'domain', 'createdAt', 'updatedAt', 'lastMessageAt'
         ])
         && isValidId(data.roomId)
         && data.type is string && data.type in ['direct', 'lan_pair']
@@ -323,6 +358,7 @@ service cloud.firestore {
         && data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128
         && data.status is string && data.status in ['pending_approval', 'waiting', 'active', 'closed', 'archived']
         && data.stationCode is string && (data.stationCode == '' || isValidStationCode(data.stationCode))
+        && (!('domain' in data) || isValidDomain(data.domain))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && data.lastMessageAt is timestamp;
@@ -690,16 +726,44 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
+    // Custom Symbols (teacher-created, isolated per domain)
+    // ---------------------------------------------------------
+    match /customSymbols/{symbolId} {
+      allow get: if isOrgUser()
+        && isValidId(symbolId)
+        && (isSuperAdmin() || isSameTenant(existing().domain));
+
+      allow list: if isSuperAdmin()
+        || (isOrgUser() && resource.data.domain == myTenantDomain());
+
+      allow create: if isTeacher()
+        && isValidId(symbolId)
+        && isValidCustomSymbol(incoming())
+        && incoming().id == symbolId
+        && incoming().createdBy == request.auth.uid
+        && incoming().domain == myTenantDomain()
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(symbolId)
+        && (isSuperAdmin() || (isTeacher() && isSameTenant(existing().domain)));
+    }
+
+    // ---------------------------------------------------------
     // Users (Public non-PII profile) & Private PII subcollection
     // ---------------------------------------------------------
     match /users/{userId} {
-      allow get: if isOrgUser() && isValidId(userId);
-      allow list: if isTeacher();
+      allow get: if isValidId(userId)
+        && (isOwner(userId) || isSuperAdmin() || (isOrgUser() && isSameTenant(existing().domain)));
+      allow list: if isSuperAdmin()
+        || (isTeacher() && isSameTenant(resource.data.domain));
 
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == userId
+        && incoming().domain == emailDomain(request.auth.token.email)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (!('termsAcceptedAt' in incoming()) || incoming().termsAcceptedAt == request.time)
@@ -709,6 +773,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == existing().uid
+        && incoming().domain == emailDomain(request.auth.token.email)
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'orgHandle', 'domain', 'stationLabel', 'termsAcceptedVersion', 'termsAcceptedAt', 'updatedAt'])
@@ -745,16 +810,18 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // Exact-Match Email Directory (SHA-256 key, no list/enumeration)
+    // Exact-Match Email Directory (SHA-256 key, strictly same-domain lookup)
     // ---------------------------------------------------------
     match /emailDirectory/{emailHash} {
-      allow get: if isOrgUser() && isValidHash(emailHash);
+      allow get: if isValidHash(emailHash)
+        && (isSuperAdmin() || (isOrgUser() && (emailHash == myEmailHash() || isSameTenant(existing().domain))));
       allow list: if false;
 
       allow create: if isOrgUser()
         && isValidHash(emailHash)
         && isValidEmailDirectoryEntry(incoming())
         && incoming().uid == request.auth.uid
+        && incoming().domain == emailDomain(request.auth.token.email)
         && emailHash == myEmailHash()
         && incoming().updatedAt == request.time;
 
@@ -763,6 +830,7 @@ service cloud.firestore {
         && isValidEmailDirectoryEntry(incoming())
         && existing().uid == request.auth.uid
         && incoming().uid == existing().uid
+        && incoming().domain == emailDomain(request.auth.token.email)
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'orgHandle', 'domain', 'stationLabel', 'updatedAt']);
 
@@ -772,10 +840,11 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // Temporary LAN Station Pairing Codes (exact-match get only)
+    // Temporary LAN Station Pairing Codes (same-domain exact-match get only)
     // ---------------------------------------------------------
     match /stationCodes/{code} {
-      allow get: if isOrgUser() && isValidStationCode(code);
+      allow get: if isValidStationCode(code)
+        && (isSuperAdmin() || (isOrgUser() && isSameTenant(existing().domain)));
       allow list: if false;
 
       allow create: if isOrgUser()
@@ -783,28 +852,35 @@ service cloud.firestore {
         && isValidStationCodeDoc(incoming())
         && incoming().code == code
         && incoming().uid == request.auth.uid
+        && incoming().domain == emailDomain(request.auth.token.email)
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId))
         && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.createdBy == request.auth.uid
-        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.stationCode == code;
+        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.stationCode == code
+        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.domain == myTenantDomain();
 
       allow update: if false;
 
       allow delete: if isOrgUser()
         && isValidStationCode(code)
-        && (existing().uid == request.auth.uid || isTeacher());
+        && (existing().uid == request.auth.uid || isSuperAdmin() || (isTeacher() && isSameTenant(existing().domain)));
     }
 
     // ---------------------------------------------------------
-    // Rooms (Every student room MUST start as pending_approval)
+    // Rooms (Strictly same-domain; student rooms start as pending_approval)
     // ---------------------------------------------------------
     match /rooms/{roomId} {
       allow get: if isOrgUser()
         && isValidId(roomId)
-        && (request.auth.uid in existing().participantIds || isTeacher());
+        && (
+          isSuperAdmin()
+          || request.auth.uid in existing().participantIds
+          || (isTeacher() && (('domain' in existing() && isSameTenant(existing().domain)) || (!('domain' in existing()) && myTenantDomain() == 'edu-haifa.org')))
+        );
 
-      allow list: if isOrgUser()
-        && (request.auth.uid in resource.data.participantIds || isTeacher());
+      allow list: if isSuperAdmin()
+        || (isOrgUser() && request.auth.uid in resource.data.participantIds)
+        || (isTeacher() && resource.data.domain == myTenantDomain());
 
       allow create: if isOrgUser()
         && isValidId(roomId)
@@ -812,6 +888,8 @@ service cloud.firestore {
         && incoming().roomId == roomId
         && incoming().createdBy == request.auth.uid
         && request.auth.uid in incoming().participantIds
+        && 'domain' in incoming()
+        && incoming().domain == myTenantDomain()
         && incoming().lastMessageText == ''
         && incoming().lastMessageSenderId == ''
         && incoming().createdAt == request.time
@@ -844,8 +922,10 @@ service cloud.firestore {
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && (!('domain' in existing()) || incoming().domain == existing().domain)
+        && (isSuperAdmin() || (('domain' in existing()) ? isSameTenant(existing().domain) : myTenantDomain() == 'edu-haifa.org'))
         && (
-          // Action 1: Teacher approves a pending room
+          // Action 1: Teacher approves a pending room in same domain
           (
             isTeacher()
             && existing().status == 'pending_approval'
@@ -864,7 +944,7 @@ service cloud.firestore {
             && incoming().lastMessageSenderId == ''
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastMessageText', 'lastMessageSenderId', 'updatedAt'])
           )
-          // Action 3: Peer joins an APPROVED open LAN pairing room (status == 'waiting')
+          // Action 3: Same-domain peer joins an APPROVED open LAN pairing room (status == 'waiting')
           || (
             existing().type == 'lan_pair'
             && existing().status == 'waiting'
@@ -896,24 +976,34 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() && isValidId(roomId);
 
       // ---------------------------------------------------------
-      // Subcollection: Room Members (Master Gate Source of Truth)
+      // Subcollection: Room Members (Master Gate + Same-Tenant Guard)
       // ---------------------------------------------------------
       match /members/{memberUid} {
         allow get: if isOrgUser()
           && isValidId(roomId)
           && isValidId(memberUid)
-          && (isRoomMember(roomId) || isTeacher());
+          && (
+            isRoomMember(roomId)
+            || isSuperAdmin()
+            || (isTeacher() && ('domain' in get(/databases/$(database)/documents/rooms/$(roomId)).data ? isSameTenant(get(/databases/$(database)/documents/rooms/$(roomId)).data.domain) : myTenantDomain() == 'edu-haifa.org'))
+          );
 
         allow list: if isOrgUser()
-          && (isRoomMember(roomId) || isTeacher());
+          && (
+            isRoomMember(roomId)
+            || isSuperAdmin()
+            || (isTeacher() && ('domain' in get(/databases/$(database)/documents/rooms/$(roomId)).data ? isSameTenant(get(/databases/$(database)/documents/rooms/$(roomId)).data.domain) : myTenantDomain() == 'edu-haifa.org'))
+          );
 
         allow create: if isOrgUser()
           && isValidId(roomId)
           && isValidId(memberUid)
           && isValidRoomMember(incoming())
           && incoming().uid == memberUid
+          && isSameTenant(incoming().domain)
           && incoming().joinedAt == request.time
           && incoming().lastReadAt == request.time
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.domain == myTenantDomain()
           && (
             (
               getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.type == 'direct'
@@ -941,6 +1031,8 @@ service cloud.firestore {
           && isValidRoomMember(incoming())
           && isRoomMember(roomId)
           && memberUid == request.auth.uid
+          && isSameTenant(incoming().domain)
+          && incoming().domain == existing().domain
           && incoming().uid == existing().uid
           && incoming().role == existing().role
           && incoming().joinedAt == existing().joinedAt
@@ -957,11 +1049,19 @@ service cloud.firestore {
         allow get: if isOrgUser()
           && isValidId(roomId)
           && isValidId(messageId)
-          && (isRoomMember(roomId) || isTeacher())
+          && (
+            isRoomMember(roomId)
+            || isSuperAdmin()
+            || (isTeacher() && ('domain' in get(/databases/$(database)/documents/rooms/$(roomId)).data ? isSameTenant(get(/databases/$(database)/documents/rooms/$(roomId)).data.domain) : myTenantDomain() == 'edu-haifa.org'))
+          )
           && get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'closed';
 
         allow list: if isOrgUser()
-          && (isRoomMember(roomId) || isTeacher())
+          && (
+            isRoomMember(roomId)
+            || isSuperAdmin()
+            || (isTeacher() && ('domain' in get(/databases/$(database)/documents/rooms/$(roomId)).data ? isSameTenant(get(/databases/$(database)/documents/rooms/$(roomId)).data.domain) : myTenantDomain() == 'edu-haifa.org'))
+          )
           && get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'closed';
 
         allow create: if isOrgUser()
@@ -984,7 +1084,8 @@ service cloud.firestore {
           && isValidId(roomId)
           && isValidId(messageId)
           && (
-            isTeacher()
+            isSuperAdmin()
+            || (isTeacher() && ('domain' in get(/databases/$(database)/documents/rooms/$(roomId)).data ? isSameTenant(get(/databases/$(database)/documents/rooms/$(roomId)).data.domain) : myTenantDomain() == 'edu-haifa.org'))
             || (isRoomMember(roomId) && existing().senderId == request.auth.uid)
             || (
               isRoomMember(roomId)
@@ -1022,7 +1123,11 @@ service cloud.firestore {
         allow delete: if isOrgUser()
           && isValidId(roomId)
           && isValidId(signalId)
-          && (isRoomMember(roomId) || isTeacher());
+          && (
+            isRoomMember(roomId)
+            || isSuperAdmin()
+            || (isTeacher() && ('domain' in get(/databases/$(database)/documents/rooms/$(roomId)).data ? isSameTenant(get(/databases/$(database)/documents/rooms/$(roomId)).data.domain) : myTenantDomain() == 'edu-haifa.org'))
+          );
       }
     }
   }

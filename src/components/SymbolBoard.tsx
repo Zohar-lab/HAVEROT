@@ -1,12 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  BookTemplate,
+  Clock,
   Heart,
   HelpCircle,
+  Home,
   Link2,
+  Plus,
   School,
+  Search,
   Smile,
+  Sparkles,
+  Star,
+  Sun,
+  Trash2,
   Users,
   Utensils,
+  X,
   Zap,
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
@@ -20,20 +30,64 @@ import {
   getDisplayWord,
   getFamilyLabel,
   getFamilyRoleNote,
+  stripNiqqud,
 } from '../data/symbolNiqqud';
-import type { SymbolToken } from '../types';
+import { useAccessibilitySettings, type SymbolSize } from '../hooks/useAccessibilitySettings';
+import type { CustomSymbolDoc, SymbolToken } from '../types';
 import { AacPictogram } from './AacPictogram';
 import { InfoHelpButton } from './InfoHelpButton';
+
+const FAVORITES_STORAGE_KEY = 'kesher_haifa_favorite_symbols_v1';
+const RECENTS_STORAGE_KEY = 'kesher_haifa_recent_symbols_v1';
 
 interface SymbolBoardProps {
   onSelectSymbol: (token: SymbolToken) => void;
   onSelectFamily?: (label: string) => void;
   onOpenHelp?: (topicId: HelpTopicId) => void;
+  onOpenTemplates?: () => void;
+  onOpenAddCustom?: () => void;
+  onDeleteCustom?: (symbolId: string) => void;
+  customSymbols?: CustomSymbolDoc[];
+  isStaff?: boolean;
   useNiqqud?: boolean;
   disabled?: boolean;
 }
 
-function FamilyIcon({ iconKey }: { iconKey: SymbolFamily['iconKey'] }) {
+interface BoardEntry {
+  key: string;
+  word: string;
+  displayWord: string;
+  emoji: string;
+  iconId?: string;
+  cardClass: string;
+  iconTintClass: string;
+  familyLabel: string;
+  customId?: string;
+}
+
+function loadWordList(key: string): string[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((w): w is string => typeof w === 'string' && w.trim().length > 0).slice(0, 14)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveWordList(key: string, words: string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(words.slice(0, 14)));
+  } catch {
+    // Ignore restricted storage errors
+  }
+}
+
+function FamilyIcon({ iconKey }: { iconKey: SymbolFamily['iconKey'] | 'custom' }) {
   switch (iconKey) {
     case 'smile':
       return <Smile className="w-[18px] h-[18px]" strokeWidth={1.9} />;
@@ -51,31 +105,200 @@ function FamilyIcon({ iconKey }: { iconKey: SymbolFamily['iconKey'] }) {
       return <Utensils className="w-[18px] h-[18px]" strokeWidth={1.9} />;
     case 'users':
       return <Users className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+    case 'home':
+      return <Home className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+    case 'sun':
+      return <Sun className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+    case 'custom':
+      return <Sparkles className="w-[18px] h-[18px]" strokeWidth={1.9} />;
   }
 }
+
+const SIZE_CLASSES: Record<
+  SymbolSize,
+  { grid: string; card: string; iconWrap: string; iconSvg: string; emoji: string; word: string }
+> = {
+  sm: {
+    grid: 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-6 gap-2',
+    card: 'min-h-[76px] px-2 py-2 gap-1.5 rounded-xl',
+    iconWrap: 'w-8 h-8 rounded-lg',
+    iconSvg: 'w-5 h-5',
+    emoji: 'text-xl',
+    word: 'text-xs',
+  },
+  md: {
+    grid: 'grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3',
+    card: 'min-h-[100px] sm:min-h-[106px] px-2.5 py-3 gap-2 rounded-2xl',
+    iconWrap: 'w-11 h-11 rounded-xl',
+    iconSvg: 'w-7 h-7',
+    emoji: 'text-2xl',
+    word: 'text-sm sm:text-[15px]',
+  },
+  lg: {
+    grid: 'grid-cols-2 sm:grid-cols-3 gap-3',
+    card: 'min-h-[132px] sm:min-h-[144px] px-3 py-4 gap-3 rounded-2xl',
+    iconWrap: 'w-14 h-14 rounded-2xl',
+    iconSvg: 'w-9 h-9',
+    emoji: 'text-3xl',
+    word: 'text-base sm:text-lg',
+  },
+};
+
+const CUSTOM_FAMILY_STYLE = {
+  cardClass: 'bg-[#F8F3FC] border-[#E0CCF2] hover:border-[#B587DF] text-[#422061]',
+  iconTintClass: 'text-[#7C3AED]',
+  tabActiveClass: 'bg-[#7C3AED] border-[#7C3AED] text-white shadow-sm',
+  tabDotColor: 'bg-[#7C3AED]',
+};
 
 export function SymbolBoard({
   onSelectSymbol,
   onSelectFamily,
   onOpenHelp,
+  onOpenTemplates,
+  onOpenAddCustom,
+  onDeleteCustom,
+  customSymbols = [],
+  isStaff = false,
   useNiqqud = false,
   disabled = false,
 }: SymbolBoardProps) {
+  const { settings, updateSettings } = useAccessibilitySettings();
   const [activeFamilyId, setActiveFamilyId] = useState<string>(SYMBOL_FAMILIES[0].id);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [favorites, setFavorites] = useState<string[]>(() => loadWordList(FAVORITES_STORAGE_KEY));
+  const [recents, setRecents] = useState<string[]>(() => loadWordList(RECENTS_STORAGE_KEY));
 
-  const activeFamily =
-    SYMBOL_FAMILIES.find((f) => f.id === activeFamilyId) || SYMBOL_FAMILIES[0];
+  useEffect(() => {
+    saveWordList(FAVORITES_STORAGE_KEY, favorites);
+  }, [favorites]);
 
-  const activeLabel = getFamilyLabel(activeFamily.id, activeFamily.label, useNiqqud);
-  const activeRoleNote = getFamilyRoleNote(activeFamily.id, activeFamily.roleNote, useNiqqud);
+  useEffect(() => {
+    saveWordList(RECENTS_STORAGE_KEY, recents);
+  }, [recents]);
+
+  const sizeCfg = SIZE_CLASSES[settings.symbolSize];
+
+  const allEntries = useMemo<BoardEntry[]>(() => {
+    const builtIn: BoardEntry[] = [];
+    for (const family of SYMBOL_FAMILIES) {
+      for (const sym of family.symbols) {
+        builtIn.push({
+          key: `${family.id}:${sym.word}`,
+          word: sym.word,
+          displayWord: getDisplayWord(sym.word, useNiqqud),
+          emoji: sym.emoji,
+          iconId: sym.iconId,
+          cardClass: family.cardClass,
+          iconTintClass: family.iconTintClass,
+          familyLabel: family.label,
+        });
+      }
+    }
+
+    const customEntries: BoardEntry[] = customSymbols.map((sym) => {
+      const targetFamily = SYMBOL_FAMILIES.find((f) => f.id === sym.familyId);
+      return {
+        key: `custom:${sym.id}`,
+        word: sym.word,
+        displayWord: useNiqqud && sym.niqqudWord ? sym.niqqudWord : getDisplayWord(sym.word, useNiqqud),
+        emoji: sym.emoji || '⭐',
+        cardClass: targetFamily?.cardClass || CUSTOM_FAMILY_STYLE.cardClass,
+        iconTintClass: targetFamily?.iconTintClass || CUSTOM_FAMILY_STYLE.iconTintClass,
+        familyLabel: targetFamily?.label || 'מותאמים אישית',
+        customId: sym.id,
+      };
+    });
+
+    return [...builtIn, ...customEntries];
+  }, [customSymbols, useNiqqud]);
+
+  const entryByWord = useMemo(() => {
+    const map = new Map<string, BoardEntry>();
+    for (const entry of allEntries) {
+      if (!map.has(entry.word)) {
+        map.set(entry.word, entry);
+      }
+    }
+    return map;
+  }, [allEntries]);
+
+  const handlePickSymbol = (word: string, emoji: string) => {
+    setRecents((prev) => [word, ...prev.filter((w) => w !== word)].slice(0, 8));
+    onSelectSymbol({ word, emoji });
+  };
+
+  const toggleFavorite = (word: string) => {
+    setFavorites((prev) =>
+      prev.includes(word) ? prev.filter((w) => w !== word) : [word, ...prev].slice(0, 12),
+    );
+  };
+
+  const normalizedQuery = stripNiqqud(searchQuery.trim()).toLowerCase();
+  const isSearching = normalizedQuery.length > 0;
+
+  const visibleEntries = useMemo<BoardEntry[]>(() => {
+    if (isSearching) {
+      return allEntries.filter(
+        (entry) =>
+          stripNiqqud(entry.word).toLowerCase().includes(normalizedQuery) ||
+          stripNiqqud(entry.displayWord).toLowerCase().includes(normalizedQuery) ||
+          stripNiqqud(entry.familyLabel).toLowerCase().includes(normalizedQuery),
+      );
+    }
+
+    if (activeFamilyId === 'custom') {
+      return allEntries.filter((e) => Boolean(e.customId));
+    }
+
+    const builtIn = SYMBOL_FAMILIES.find((f) => f.id === activeFamilyId) || SYMBOL_FAMILIES[0];
+    const baseEntries: BoardEntry[] = builtIn.symbols.map((sym) => ({
+      key: `${builtIn.id}:${sym.word}`,
+      word: sym.word,
+      displayWord: getDisplayWord(sym.word, useNiqqud),
+      emoji: sym.emoji,
+      iconId: sym.iconId,
+      cardClass: builtIn.cardClass,
+      iconTintClass: builtIn.iconTintClass,
+      familyLabel: builtIn.label,
+    }));
+
+    const attachedCustom = allEntries.filter(
+      (e) => e.customId && customSymbols.find((c) => c.id === e.customId)?.familyId === activeFamilyId,
+    );
+
+    return [...baseEntries, ...attachedCustom];
+  }, [activeFamilyId, allEntries, customSymbols, isSearching, normalizedQuery, useNiqqud]);
+
+  const activeFamily = SYMBOL_FAMILIES.find((f) => f.id === activeFamilyId) || SYMBOL_FAMILIES[0];
+  const activeLabel =
+    activeFamilyId === 'custom'
+      ? useNiqqud
+        ? 'סְמָלִים אִישִׁיִּים'
+        : 'סמלים אישיים'
+      : getFamilyLabel(activeFamily.id, activeFamily.label, useNiqqud);
+  const activeRoleNote =
+    activeFamilyId === 'custom'
+      ? useNiqqud
+        ? 'שֶׁל בֵּית הַסֵּפֶר'
+        : 'מותאם לדומיין שלך'
+      : getFamilyRoleNote(activeFamily.id, activeFamily.roleNote, useNiqqud);
+
+  const favoriteEntries = favorites.map((w) => entryByWord.get(w)).filter(Boolean) as BoardEntry[];
+  const recentEntries = recents
+    .filter((w) => !favorites.includes(w))
+    .map((w) => entryByWord.get(w))
+    .filter(Boolean) as BoardEntry[];
+
+  const hasCustomTab = customSymbols.length > 0 || isStaff;
 
   return (
     <section
-      className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-4 sm:p-5 space-y-5"
+      className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-4 sm:p-5 space-y-4"
       aria-label="לוח סמלים"
     >
-      {/* Clean Header */}
-      <div className="flex items-start justify-between gap-3">
+      {/* Header with quick actions */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-1.5">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
@@ -90,21 +313,94 @@ export function SymbolBoard({
             )}
           </div>
           <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-relaxed">
-            <span>
-              {useNiqqud
-                ? 'בָּחֲרוּ תְּמוּנָה לְפִי צֶבַע'
-                : 'מפתח צבעים מאוזן לפי קטגוריית שפה'}
-            </span>
-            <span aria-hidden="true">·</span>
             <span>{activeLabel}</span>
             <span aria-hidden="true">·</span>
             <span>{activeRoleNote}</span>
           </p>
         </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Compact size selector */}
+          <div
+            className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/70"
+            role="group"
+            aria-label="גודל כפתורי סמלים"
+          >
+            {(
+              [
+                { id: 'sm', label: 'קטן' },
+                { id: 'md', label: 'רגיל' },
+                { id: 'lg', label: 'גדול' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => updateSettings({ symbolSize: opt.id })}
+                className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  settings.symbolSize === opt.id
+                    ? 'bg-white text-blue-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {onOpenTemplates && (
+            <button
+              type="button"
+              onClick={onOpenTemplates}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#C5E4D3] bg-[#EFF8F3] hover:bg-[#dff2e7] text-[#18442D] text-xs font-semibold cursor-pointer transition-colors"
+            >
+              <BookTemplate className="w-3.5 h-3.5 text-[#2B8255]" />
+              <span>{useNiqqud ? 'תַּבְנִיּוֹת' : 'תבניות לשיעור'}</span>
+            </button>
+          )}
+
+          {isStaff && onOpenAddCustom && (
+            <button
+              type="button"
+              onClick={onOpenAddCustom}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[#DDD2F2] bg-[#F5F1FC] hover:bg-[#ebe3f9] text-[#3B266B] text-xs font-semibold cursor-pointer transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#6847B0]" />
+              <span>סמל אישי</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Anchor Row: High-Frequency Hebrew Core Vocabulary */}
-      <div className="space-y-2 pb-4 border-b border-slate-100">
+      {/* Quick search bar */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={
+            useNiqqud
+              ? 'חִפּוּשׂ מָהִיר בְּכָל הַסְּמָלִים...'
+              : 'חיפוש מהיר בכל הסמלים והקטגוריות...'
+          }
+          aria-label="חיפוש סמל"
+          className="w-full pr-9 pl-9 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-500 transition-colors"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="נקה חיפוש"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute left-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Core quick words + Favorites / Recents row */}
+      <div className="space-y-2 pb-3 border-b border-slate-100">
         <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
           <span>{useNiqqud ? 'מִלִּים מְהִירוֹת' : 'מילות ליבה מהירות'}</span>
           {onOpenHelp && (
@@ -115,104 +411,217 @@ export function SymbolBoard({
             />
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {CORE_QUICK_WORDS.map((item) => {
             const style = resolveChipStyle(item.word);
+            const displayWord = getDisplayWord(item.word, useNiqqud);
             return (
               <button
-                key={`core-${item.word}`}
+                key={item.word}
                 type="button"
                 disabled={disabled}
-                onClick={() => onSelectSymbol({ word: item.word, emoji: item.emoji })}
-                className={`symbol-card inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl border ${style.chipClass} text-sm font-semibold leading-normal disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
+                onClick={() => handlePickSymbol(item.word, item.emoji)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-95 cursor-pointer disabled:opacity-50 ${style.chipClass}`}
               >
-                <span className={style.iconTintClass}>
-                  <AacPictogram iconId={item.iconId} className="w-[18px] h-[18px]" />
+                <span className={style.iconTintClass} aria-hidden="true">
+                  <AacPictogram iconId={item.iconId} className="w-4 h-4" />
                 </span>
-                <span>{getDisplayWord(item.word, useNiqqud)}</span>
+                <span>{displayWord}</span>
               </button>
             );
           })}
         </div>
+
+        {(favoriteEntries.length > 0 || recentEntries.length > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {favoriteEntries.length > 0 && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 ml-1">
+                <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                {useNiqqud ? 'מוּעֳדָפִים:' : 'מועדפים:'}
+              </span>
+            )}
+            {favoriteEntries.map((entry) => (
+              <button
+                key={`fav:${entry.key}`}
+                type="button"
+                disabled={disabled}
+                onClick={() => handlePickSymbol(entry.word, entry.emoji)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-200 bg-amber-50/80 hover:bg-amber-100 text-amber-950 text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                {entry.iconId ? (
+                  <AacPictogram iconId={entry.iconId} className="w-3.5 h-3.5" />
+                ) : (
+                  <span aria-hidden="true">{entry.emoji}</span>
+                )}
+                <span>{entry.displayWord}</span>
+              </button>
+            ))}
+
+            {recentEntries.length > 0 && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-1 ml-1">
+                <Clock className="w-3 h-3" />
+                {useNiqqud ? 'אַחֲרוֹנִים:' : 'אחרונים:'}
+              </span>
+            )}
+            {recentEntries.slice(0, 5).map((entry) => (
+              <button
+                key={`rec:${entry.key}`}
+                type="button"
+                disabled={disabled}
+                onClick={() => handlePickSymbol(entry.word, entry.emoji)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                {entry.iconId ? (
+                  <AacPictogram iconId={entry.iconId} className="w-3.5 h-3.5" />
+                ) : (
+                  <span aria-hidden="true">{entry.emoji}</span>
+                )}
+                <span>{entry.displayWord}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* 8 Family Category Tabs — calm modern pills with muted color indicators */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-          <span>{useNiqqud ? 'קְבוּצוֹת צִבְעוֹנִיּוֹת' : 'קטגוריות לפי צבע (Fitzgerald Key)'}</span>
-          {onOpenHelp && (
-            <InfoHelpButton
-              topicId="family-colors"
-              onOpenHelp={onOpenHelp}
-              label="הסבר על צבעי הקבוצות"
-            />
-          )}
-        </div>
+      {/* Category tabs (hidden only when searching) */}
+      {!isSearching && (
         <div
-          className="grid grid-cols-4 md:grid-cols-8 gap-1.5"
+          className="flex flex-wrap gap-1.5"
           role="tablist"
-          aria-label="קבוצות סמלים"
+          aria-label="משפחות סמלים"
         >
           {SYMBOL_FAMILIES.map((family) => {
-            const isSelected = family.id === activeFamily.id;
-            const famLabel = getFamilyLabel(family.id, family.label, useNiqqud);
+            const selected = family.id === activeFamilyId;
+            const label = getFamilyLabel(family.id, family.label, useNiqqud);
             return (
               <button
                 key={family.id}
                 type="button"
                 role="tab"
-                aria-selected={isSelected}
+                aria-selected={selected}
                 onClick={() => {
                   setActiveFamilyId(family.id);
                   onSelectFamily?.(family.label);
                 }}
-                className={`flex flex-col items-center justify-center gap-1 py-2 sm:py-2.5 px-1.5 sm:px-2 rounded-xl border transition-all min-h-[64px] sm:min-h-[70px] cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                  isSelected
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                  selected
                     ? family.tabActiveClass
-                    : 'bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80 text-slate-700'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <span
-                  className={`shrink-0 ${isSelected ? 'text-white' : family.iconTintClass}`}
+                  className={selected ? 'text-white' : family.iconTintClass}
                   aria-hidden="true"
                 >
                   <FamilyIcon iconKey={family.iconKey} />
                 </span>
-                <span className="text-[11px] font-semibold leading-normal text-center whitespace-nowrap">
-                  {famLabel}
-                </span>
+                <span>{label}</span>
               </button>
             );
           })}
-        </div>
-      </div>
 
-      {/* Balanced Symbol Pictogram Grid */}
-      <div
-        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3"
-        role="region"
-        aria-label={`סמלים בקבוצת ${activeFamily.label}`}
-      >
-        {activeFamily.symbols.map((sym) => (
-          <button
-            key={`${activeFamily.id}-${sym.word}`}
-            type="button"
-            disabled={disabled}
-            onClick={() => onSelectSymbol({ word: sym.word, emoji: sym.emoji })}
-            className={`symbol-card ${activeFamily.cardClass} border rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-center gap-2.5 sm:gap-3 min-h-[110px] sm:min-h-[122px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600`}
-          >
-            <span
-              className={`w-12 h-12 rounded-2xl bg-white/80 flex items-center justify-center shadow-[0_1px_2px_rgba(15,23,42,0.05)] ${activeFamily.iconTintClass}`}
-              aria-hidden="true"
+          {hasCustomTab && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeFamilyId === 'custom'}
+              onClick={() => {
+                setActiveFamilyId('custom');
+                onSelectFamily?.('סמלים אישיים');
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                activeFamilyId === 'custom'
+                  ? CUSTOM_FAMILY_STYLE.tabActiveClass
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
             >
-              <AacPictogram iconId={sym.iconId} className="w-8 h-8" />
-            </span>
-            <span className="text-sm sm:text-base font-semibold tracking-tight leading-normal">
-              {getDisplayWord(sym.word, useNiqqud)}
-            </span>
-          </button>
-        ))}
-      </div>
+              <span
+                className={activeFamilyId === 'custom' ? 'text-white' : CUSTOM_FAMILY_STYLE.iconTintClass}
+                aria-hidden="true"
+              >
+                <FamilyIcon iconKey="custom" />
+              </span>
+              <span>
+                {useNiqqud ? 'סְמָלִים אִישִׁיִּים' : 'סמלים אישיים'}
+                {customSymbols.length > 0 ? ` (${customSymbols.length})` : ''}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Symbol Grid */}
+      {visibleEntries.length === 0 ? (
+        <div className="py-10 text-center text-xs sm:text-sm text-slate-500 border border-dashed border-slate-200 rounded-2xl">
+          {isSearching
+            ? 'לא נמצאו סמלים התואמים לחיפוש.'
+            : 'עדיין לא נוספו סמלים אישיים בדומיין זה.'}
+        </div>
+      ) : (
+        <div className={`grid ${sizeCfg.grid}`}>
+          {visibleEntries.map((entry) => {
+            const isFav = favorites.includes(entry.word);
+            return (
+              <div key={entry.key} className="relative group">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => handlePickSymbol(entry.word, entry.emoji)}
+                  className={`symbol-card w-full flex flex-col items-center justify-center border cursor-pointer disabled:opacity-50 ${sizeCfg.card} ${entry.cardClass}`}
+                >
+                  <span
+                    className={`${sizeCfg.iconWrap} bg-white/80 flex items-center justify-center shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${entry.iconTintClass}`}
+                    aria-hidden="true"
+                  >
+                    {entry.iconId ? (
+                      <AacPictogram iconId={entry.iconId} className={sizeCfg.iconSvg} />
+                    ) : (
+                      <span className={sizeCfg.emoji}>{entry.emoji}</span>
+                    )}
+                  </span>
+                  <span className={`${sizeCfg.word} font-bold text-center leading-tight`}>
+                    {entry.displayWord}
+                  </span>
+                </button>
+
+                {/* Star favorite pin */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleFavorite(entry.word);
+                  }}
+                  aria-label={isFav ? `הסר ${entry.word} ממועדפים` : `הוסף ${entry.word} למועדפים`}
+                  title={isFav ? 'הסר ממועדפים' : 'הוסף למועדפים'}
+                  className={`absolute top-1.5 left-1.5 w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-opacity ${
+                    isFav
+                      ? 'opacity-100 bg-white/90 text-amber-500 shadow-xs'
+                      : 'opacity-0 group-hover:opacity-100 focus:opacity-100 bg-white/80 text-slate-400 hover:text-amber-500'
+                  }`}
+                >
+                  <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                </button>
+
+                {/* Delete custom symbol (staff only) */}
+                {isStaff && entry.customId && onDeleteCustom && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteCustom(entry.customId!);
+                    }}
+                    aria-label={`מחק סמל אישי ${entry.word}`}
+                    title="מחק סמל אישי"
+                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-lg bg-white/90 text-rose-500 hover:bg-rose-50 hover:text-rose-700 flex items-center justify-center cursor-pointer opacity-80 hover:opacity-100 shadow-xs"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

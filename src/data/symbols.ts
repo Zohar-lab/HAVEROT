@@ -21,7 +21,9 @@ export interface SymbolFamily {
     | 'help'
     | 'link'
     | 'utensils'
-    | 'users';
+    | 'users'
+    | 'home'
+    | 'sun';
   /** Balanced, sensory-friendly muted pastel Fitzgerald palette */
   cardClass: string;
   iconTintClass: string;
@@ -60,6 +62,8 @@ export const SYMBOL_FAMILIES: SymbolFamily[] = [
       { word: 'מתרגש', emoji: '🤩', iconId: 'face_excited' },
       { word: 'מבולבל', emoji: '😕', iconId: 'face_confused' },
       { word: 'רגוע', emoji: '😌', iconId: 'face_calm' },
+      { word: 'גאה', emoji: '🥹', iconId: 'face_happy' },
+      { word: 'משעמם לי', emoji: '😐', iconId: 'face_tired' },
     ],
   },
   {
@@ -102,6 +106,8 @@ export const SYMBOL_FAMILIES: SymbolFamily[] = [
       { word: 'שקט', emoji: '🤫', iconId: 'quiet' },
       { word: 'חיבוק', emoji: '🤗', iconId: 'hug' },
       { word: 'די', emoji: '✋', iconId: 'stop' },
+      { word: 'כואב לי', emoji: '🤕', iconId: 'hard' },
+      { word: 'רגע', emoji: '⏳', iconId: 'pause' },
     ],
   },
   {
@@ -207,6 +213,48 @@ export const SYMBOL_FAMILIES: SymbolFamily[] = [
       { word: 'סייעת', emoji: '🩺', iconId: 'assistant' },
       { word: 'שלום', emoji: '👋', iconId: 'gesture_wave' },
       { word: 'תודה', emoji: '💖', iconId: 'please' },
+    ],
+  },
+  {
+    id: 'home',
+    label: 'בית ויומיום',
+    roleNote: 'חפצים ושגרה',
+    iconKey: 'home',
+    cardClass: 'bg-[#F3F5FC] border-[#CBD5F0] hover:border-[#7B95DC] text-[#1E2E5C]',
+    iconTintClass: 'text-[#3B5BB5]',
+    tabActiveClass: 'bg-[#3B5BB5] border-[#3B5BB5] text-white shadow-sm',
+    tabDotColor: 'bg-[#3B5BB5]',
+    chipClass: 'bg-[#F3F5FC] border-[#CBD5F0] text-[#1E2E5C]',
+    symbols: [
+      { word: 'בית', emoji: '🏠', iconId: 'classroom' },
+      { word: 'תיק', emoji: '🎒', iconId: 'notebook' },
+      { word: 'בגד', emoji: '👕', iconId: 'default' },
+      { word: 'טלפון', emoji: '📱', iconId: 'computer' },
+      { word: 'לישון', emoji: '🛏️', iconId: 'face_tired' },
+      { word: 'להתקלח', emoji: '🚿', iconId: 'water' },
+      { word: 'אוטובוס', emoji: '🚌', iconId: 'walk' },
+      { word: 'הסעה', emoji: '🚐', iconId: 'walk' },
+    ],
+  },
+  {
+    id: 'nature',
+    label: 'טבע ופנאי',
+    roleNote: 'חצר וזמן פנוי',
+    iconKey: 'sun',
+    cardClass: 'bg-[#F1F9F1] border-[#C6E4C6] hover:border-[#72BE72] text-[#1B471B]',
+    iconTintClass: 'text-[#2E7D32]',
+    tabActiveClass: 'bg-[#2E7D32] border-[#2E7D32] text-white shadow-sm',
+    tabDotColor: 'bg-[#2E7D32]',
+    chipClass: 'bg-[#F1F9F1] border-[#C6E4C6] text-[#1B471B]',
+    symbols: [
+      { word: 'חצר', emoji: '🌳', iconId: 'play' },
+      { word: 'כדור', emoji: '⚽', iconId: 'play' },
+      { word: 'מוזיקה', emoji: '🎵', iconId: 'listen' },
+      { word: 'ציור', emoji: '🎨', iconId: 'write' },
+      { word: 'ספר', emoji: '📚', iconId: 'read' },
+      { word: 'חם לי', emoji: '☀️', iconId: 'default' },
+      { word: 'קר לי', emoji: '❄️', iconId: 'default' },
+      { word: 'גשם', emoji: '🌧️', iconId: 'water' },
     ],
   },
 ];

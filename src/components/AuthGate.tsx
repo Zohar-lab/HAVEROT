@@ -144,22 +144,14 @@ export function AuthGate({
                   גישה מוגבלת לחשבונות הארגון
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight mb-3">
-                  נבחרה כתובת שאינה ארגונית
+                  נדרש חשבון Google מאומת
                 </h1>
                 <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-6">
                   התחברתם באמצעות{' '}
                   <span className="font-mono text-slate-900 inline-block" dir="ltr">
                     {deniedEmail || 'חשבון לא מזוהה'}
                   </span>
-                  . הכניסה מותרת לחשבונות{' '}
-                  <span className="font-mono text-slate-900 inline-block" dir="ltr">
-                    @edu-haifa.org
-                  </span>{' '}
-                  או{' '}
-                  <span className="font-mono text-slate-900 inline-block" dir="ltr">
-                    @edu-haifa.org.il
-                  </span>{' '}
-                  בלבד.
+                  . נא להתחבר באמצעות חשבון Google עם כתובת אימייל מאומתת. כל התקשורת מוגבלת למשתמשים באותו דומיין בלבד.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <button
@@ -192,7 +184,7 @@ export function AuthGate({
                   />
                 </div>
                 <p className="text-xs sm:text-sm font-semibold text-blue-600 mb-2.5">
-                  תקשורת תומכת וחליפית · @edu-haifa.org
+                  תקשורת תומכת וחליפית · הפרדה לפי דומיין
                 </p>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 leading-[1.15] tracking-tight mb-4 sm:mb-5">
                   מאמן תקשורת סמלים
@@ -267,11 +259,11 @@ export function AuthGate({
                   <div className="space-y-1">
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-[#6847B0]" />
-                      <span>פרטיות ארגונית</span>
+                      <span>הפרדה ופרטיות</span>
                       <InfoHelpButton topicId="encryption" onOpenHelp={openHelp} label="הסבר על אבטחה ופרטיות" />
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">
-                      זיהוי בלעדי לכתובות edu-haifa.org והצפנה מקצה לקצה.
+                      כניסה לכל דומיין מאומת, ותקשורת מאובטחת באותו דומיין בלבד.
                     </p>
                   </div>
                 </div>

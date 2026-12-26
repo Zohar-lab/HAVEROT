@@ -33,7 +33,9 @@ import {
   ANTI_FLOOD_LIMITS,
   buildDirectRoomId,
   extractOrgIdentity,
+  getTenantDomain,
   isAllowedOrgEmail,
+  isSameTenantDomain,
   isSuperAdminEmail,
   LIMITS,
   normalizeEmail,
@@ -139,7 +141,7 @@ async function resolveUserRole(user: User, email: string, emailHash: string): Pr
 export async function syncUserProfile(user: User): Promise<UserProfile> {
   const email = getAuthenticatedOrgEmail(user);
   if (!isAllowedOrgEmail(email)) {
-    throw new Error('כתובת האימייל אינה שייכת לדומיין הארגוני (@edu-haifa.org / @edu-haifa.org.il).');
+    throw new Error('כתובת האימייל אינה תקינה. נא להתחבר באמצעות חשבון Google מאומת.');
   }
 
   const { orgHandle, domain } = extractOrgIdentity(email);
@@ -293,18 +295,37 @@ export async function updateUserStationLabel(
   }
 }
 
-export async function findPeerByOrgEmail(rawEmail: string): Promise<EmailDirectoryEntry | null> {
+export async function findPeerByOrgEmail(
+  rawEmail: string,
+  myDomain?: string,
+): Promise<EmailDirectoryEntry | null> {
   const normalized = normalizeEmail(rawEmail);
   if (!isAllowedOrgEmail(normalized)) {
-    throw new Error('יש להזין כתובת ארגונית תקינה בפורמט name@edu-haifa.org או name@edu-haifa.org.il');
+    throw new Error('יש להזין כתובת אימייל תקינה.');
+  }
+  if (myDomain && !isSameTenantDomain(myDomain, normalized)) {
+    throw new Error(
+      `לא ניתן לפנות למשתמש מדומיין אחר. התקשורת מותרת רק בין תלמידים ומורים באותו דומיין (${getTenantDomain(myDomain)}).`,
+    );
   }
   const emailHash = await sha256Email(normalized);
   const path = `emailDirectory/${emailHash}`;
   try {
     const snap = await getDoc(doc(db, 'emailDirectory', emailHash));
     if (!snap.exists()) return null;
-    return snap.data() as EmailDirectoryEntry;
+    const entry = snap.data() as EmailDirectoryEntry;
+    if (myDomain && !isSameTenantDomain(myDomain, entry.domain)) {
+      throw new Error('התקשורת מותרת רק בין תלמידים ומורים באותו דומיין.');
+    }
+    return entry;
   } catch (error) {
+    const errCode = (error as { code?: string })?.code || '';
+    if (errCode === 'permission-denied') {
+      throw new Error('לא ניתן לאתר משתמש מדומיין אחר. התקשורת מותרת רק באותו דומיין.');
+    }
+    if (error instanceof Error && error.message.includes('דומיין')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -315,6 +336,9 @@ export async function createOrOpenDirectRoom(
 ): Promise<string> {
   if (me.uid === peer.uid) {
     throw new Error('לא ניתן לפתוח שיחה אישית עם עצמך.');
+  }
+  if (!isSameTenantDomain(me.domain, peer.domain)) {
+    throw new Error('לא ניתן לפתוח שיחה עם משתמש מדומיין אחר. התקשורת מותרת רק באותו דומיין.');
   }
 
   const rlCheck = checkUserActionAllowed({
@@ -370,6 +394,7 @@ export async function createOrOpenDirectRoom(
       lastMessageSenderId: '',
       status: initialStatus,
       stationCode: '',
+      domain: getTenantDomain(me.domain),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       lastMessageAt: serverTimestamp(),
@@ -464,6 +489,7 @@ export async function createLanPairingRoom(
       lastMessageSenderId: '',
       status: initialStatus,
       stationCode: code,
+      domain: getTenantDomain(me.domain),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       lastMessageAt: serverTimestamp(),
@@ -545,6 +571,9 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
 
   if (codeData.uid === me.uid) {
     return codeData.roomId;
+  }
+  if (!isSameTenantDomain(me.domain, codeData.domain)) {
+    throw new Error('קוד התחנה שייך לדומיין אחר. התקשורת מותרת רק באותו דומיין.');
   }
 
   const roomRef = doc(db, 'rooms', codeData.roomId);
@@ -811,7 +840,7 @@ export async function addTeacher(
 ): Promise<void> {
   const email = normalizeEmail(rawEmail);
   if (!isAllowedOrgEmail(email)) {
-    throw new Error('כתובת המורה חייבת להסתיים ב-@edu-haifa.org או @edu-haifa.org.il');
+    throw new Error('נא להזין כתובת אימייל תקינה.');
   }
   const displayName =
     sanitizeText(rawDisplayName || email.split('@')[0] || 'מורה', LIMITS.DISPLAY_NAME_MAX) ||
@@ -869,7 +898,7 @@ export async function submitTeacherRequest(
 ): Promise<TeacherRequestDoc> {
   const email = normalizeEmail(rawEmail);
   if (!isAllowedOrgEmail(email)) {
-    throw new Error('כתובת האימייל חייבת להיות ארגונית (@edu-haifa.org או @edu-haifa.org.il).');
+    throw new Error('כתובת האימייל אינה תקינה.');
   }
 
   const fullName = sanitizeText(input.fullName, LIMITS.DISPLAY_NAME_MAX);
@@ -1362,3 +1391,49 @@ export async function deleteFloodIncident(incidentId: string): Promise<void> {
   }
 }
 
+export interface CreateCustomSymbolInput {
+  word: string;
+  niqqudWord?: string;
+  emoji: string;
+  familyId: string;
+}
+
+export async function createCustomSymbol(
+  me: UserProfile,
+  input: CreateCustomSymbolInput,
+): Promise<string> {
+  const word = sanitizeText(input.word, LIMITS.CUSTOM_SYMBOL_WORD_MAX);
+  const niqqudWord = sanitizeText(input.niqqudWord || '', LIMITS.CUSTOM_SYMBOL_NIQQUD_MAX);
+  const emoji = sanitizeText(input.emoji, LIMITS.TOKEN_EMOJI_MAX) || '⭐';
+  const familyId = sanitizeText(input.familyId, LIMITS.CUSTOM_SYMBOL_FAMILY_MAX) || 'custom';
+  if (!word) {
+    throw new Error('יש להזין מילה או ביטוי קצר לסמל.');
+  }
+
+  const id = generateDocId('sym');
+  const path = `customSymbols/${id}`;
+  try {
+    await setDoc(doc(db, 'customSymbols', id), {
+      id,
+      word,
+      niqqudWord,
+      emoji,
+      familyId,
+      domain: getTenantDomain(me.domain),
+      createdBy: me.uid,
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCustomSymbol(symbolId: string): Promise<void> {
+  const path = `customSymbols/${symbolId}`;
+  try {
+    await deleteDoc(doc(db, 'customSymbols', symbolId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

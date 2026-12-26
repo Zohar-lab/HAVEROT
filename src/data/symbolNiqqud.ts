@@ -100,6 +100,31 @@ export const SYMBOL_NIQQUD_MAP: Record<string, string> = {
   'שאלה': 'שְׁאֵלָה',
   'סיימתי': 'סִיַּמְתִּי',
   'רגע': 'רֶגַע',
+
+  // מילים חדשות — רגשות וצרכים
+  'גאה': 'גֵּאֶה',
+  'משעמם לי': 'מְשַׁעֲמֵם לִי',
+  'כואב לי': 'כּוֹאֵב לִי',
+
+  // בית ויומיום
+  'בית': 'בַּיִת',
+  'תיק': 'תִּיק',
+  'בגד': 'בֶּגֶד',
+  'טלפון': 'טֶלֶפוֹן',
+  'לישון': 'לִישׁוֹן',
+  'להתקלח': 'לְהִתְקַלֵּחַ',
+  'אוטובוס': 'אוֹטוֹבּוּס',
+  'הסעה': 'הַסָּעָה',
+
+  // טבע ופנאי
+  'חצר': 'חָצֵר',
+  'כדור': 'כַּדּוּר',
+  'מוזיקה': 'מוּזִיקָה',
+  'ציור': 'צִיּוּר',
+  'ספר': 'סֵפֶר',
+  'חם לי': 'חַם לִי',
+  'קר לי': 'קַר לִי',
+  'גשם': 'גֶּשֶׁם',
 };
 
 export const FAMILY_NIQQUD_MAP: Record<string, { label: string; roleNote: string }> = {
@@ -111,6 +136,8 @@ export const FAMILY_NIQQUD_MAP: Record<string, { label: string; roleNote: string
   connectors: { label: 'קִשּׁוּר', roleNote: 'מִלּוֹת חִבּוּר' },
   food: { label: 'אוֹכֶל', roleNote: 'לֶאֱכֹל וְלִשְׁתּוֹת' },
   people: { label: 'אֲנָשִׁים', roleNote: 'מִי אִתִּי' },
+  home: { label: 'בַּיִת וְיוֹמְיוֹם', roleNote: 'שִׁגְרָה וַחֲפָצִים' },
+  nature: { label: 'טֶבַע וּפְנַאי', roleNote: 'חָצֵר וְזְמַן פָּנוּי' },
 };
 
 export function getDisplayWord(word: string, useNiqqud: boolean): string {

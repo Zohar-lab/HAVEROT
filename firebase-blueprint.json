@@ -24,7 +24,9 @@
         },
         "domain": {
           "type": "string",
-          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
         "stationLabel": {
           "type": "string",
@@ -66,7 +68,7 @@
           "type": "string",
           "minLength": 5,
           "maxLength": 120,
-          "pattern": "^[^@\\s]+@edu-haifa\\.org(\\.il)?$"
+          "pattern": "^[^@\\s]+@[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
         "createdAt": {
           "type": "string",
@@ -103,7 +105,9 @@
         },
         "domain": {
           "type": "string",
-          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
         "stationLabel": {
           "type": "string",
@@ -146,7 +150,9 @@
         },
         "domain": {
           "type": "string",
-          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
         "stationLabel": {
           "type": "string",
@@ -211,6 +217,12 @@
           "type": "string",
           "maxLength": 6
         },
+        "domain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -263,7 +275,9 @@
         },
         "domain": {
           "type": "string",
-          "enum": ["edu-haifa.org", "edu-haifa.org.il"]
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
         "stationLabel": {
           "type": "string",
@@ -415,7 +429,7 @@
           "type": "string",
           "minLength": 5,
           "maxLength": 120,
-          "pattern": "^[^@\\s]+@edu-haifa\\.org(\\.il)?$"
+          "pattern": "^[^@\\s]+@[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
         "displayName": {
           "type": "string",
@@ -568,7 +582,7 @@
           "type": "string",
           "minLength": 5,
           "maxLength": 120,
-          "pattern": "^[^@\\s]+@edu-haifa\\.org(\\.il)?$"
+          "pattern": "^[^@\\s]+@[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
         "fullName": {
           "type": "string",
@@ -911,6 +925,55 @@
         "reviewedBy",
         "reviewedAt"
       ]
+    },
+    "CustomSymbol": {
+      "title": "CustomSymbol",
+      "description": "Teacher-created custom AAC symbol scoped strictly to one tenant domain.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "word": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "niqqudWord": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "emoji": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "domain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "word", "niqqudWord", "emoji", "familyId", "domain", "createdBy", "createdAt"]
     }
   },
   "firestore": {
@@ -924,11 +987,11 @@
     },
     "/emailDirectory/{emailHash}": {
       "schema": { "$ref": "#/entities/EmailDirectoryEntry" },
-      "description": "SHA-256 hash directory allowing exact-email lookup without exposing or enumerating emails."
+      "description": "SHA-256 hash directory allowing exact-email lookup within the same tenant domain without exposing or enumerating emails."
     },
     "/stationCodes/{code}": {
       "schema": { "$ref": "#/entities/StationCode" },
-      "description": "Temporary 6-character LAN pairing codes mapped to open pairing rooms."
+      "description": "Temporary 6-character LAN pairing codes mapped to open pairing rooms within the same tenant domain."
     },
     "/teachers/{emailHash}": {
       "schema": { "$ref": "#/entities/Teacher" },
@@ -962,9 +1025,13 @@
       "schema": { "$ref": "#/entities/FloodIncident" },
       "description": "Exact audit trail of flood, rate-limit, spam, suspension, and gateway block incidents."
     },
+    "/customSymbols/{symbolId}": {
+      "schema": { "$ref": "#/entities/CustomSymbol" },
+      "description": "Teacher-created custom AAC symbols strictly isolated per domain."
+    },
     "/rooms/{roomId}": {
       "schema": { "$ref": "#/entities/Room" },
-      "description": "Two-computer messaging rooms requiring teacher approval."
+      "description": "Two-computer messaging rooms isolated per tenant domain and requiring teacher approval."
     },
     "/rooms/{roomId}/members/{memberUid}": {
       "schema": { "$ref": "#/entities/RoomMember" },

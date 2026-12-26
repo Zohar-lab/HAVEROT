@@ -22,7 +22,7 @@ interface AboutModalProps {
   onOpenFeedback?: () => void;
 }
 
-const DEVELOPER_EMAIL = 'ZOHARRB@Gmail.com';
+const DEVELOPER_EMAIL = 'zoharrb@gmail.com';
 
 export function AboutModal({
   open,

@@ -1,6 +1,9 @@
 // Validation constants mirrored verbatim from firebase-blueprint.json
 
-export const ORG_EMAIL_REGEX = /^[^@\s]+@edu-haifa\.org(\.il)?$/i;
+export const DOMAIN_REGEX =
+  /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+export const ORG_EMAIL_REGEX =
+  /^[^@\s]+@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 export const ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 export const HANDLE_REGEX = /^[a-zA-Z0-9._-]+$/;
 export const STATION_CODE_REGEX = /^[A-Z0-9]{6}$/;
@@ -17,13 +20,15 @@ export function isSuperAdminEmail(email: string | null | undefined): boolean {
   return (SUPER_ADMIN_EMAILS as readonly string[]).includes(normalized);
 }
 
+/** Primary legacy organization domain group (edu-haifa.org and edu-haifa.org.il share one tenant). */
 export const ALLOWED_DOMAINS = ['edu-haifa.org', 'edu-haifa.org.il'] as const;
-export type AllowedDomain = (typeof ALLOWED_DOMAINS)[number];
+export type AllowedDomain = string;
 
 export const LIMITS = {
   ID_MAX: 128,
   DISPLAY_NAME_MAX: 80,
   ORG_HANDLE_MAX: 64,
+  DOMAIN_MAX: 80,
   STATION_LABEL_MAX: 60,
   EMAIL_MAX: 120,
   ROOM_TITLE_MAX: 80,
@@ -34,6 +39,9 @@ export const LIMITS = {
   TOKEN_COUNT_MAX: 20,
   TOKEN_WORD_MAX: 30,
   TOKEN_EMOJI_MAX: 16,
+  CUSTOM_SYMBOL_WORD_MAX: 30,
+  CUSTOM_SYMBOL_NIQQUD_MAX: 48,
+  CUSTOM_SYMBOL_FAMILY_MAX: 32,
   MODERATION_WORDS_MAX: 150,
   MODERATION_WORD_LEN_MAX: 40,
   ALERT_EXCERPT_MAX: 160,
@@ -80,13 +88,58 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+export function normalizeDomain(domain: string | null | undefined): string {
+  if (!domain) return '';
+  return domain.trim().toLowerCase();
+}
+
+/**
+ * Normalizes a domain into its communication tenant boundary.
+ * Legacy Haifa domains `edu-haifa.org` and `edu-haifa.org.il` remain one tenant;
+ * every other verified domain is strictly isolated to users on that exact domain.
+ */
+export function getTenantDomain(domainOrEmail: string | null | undefined): string {
+  if (!domainOrEmail) return '';
+  const cleaned = domainOrEmail.trim().toLowerCase();
+  const rawDomain = cleaned.includes('@') ? cleaned.split('@')[1] || '' : cleaned;
+  if (rawDomain === 'edu-haifa.org' || rawDomain === 'edu-haifa.org.il') {
+    return 'edu-haifa.org';
+  }
+  return rawDomain;
+}
+
+export function isSameTenantDomain(
+  domainA: string | null | undefined,
+  domainB: string | null | undefined,
+): boolean {
+  const a = getTenantDomain(domainA);
+  const b = getTenantDomain(domainB);
+  return Boolean(a && b && a === b);
+}
+
+export function isValidDomain(domain: string | null | undefined): boolean {
+  const normalized = normalizeDomain(domain);
+  return (
+    normalized.length >= 3 &&
+    normalized.length <= LIMITS.DOMAIN_MAX &&
+    DOMAIN_REGEX.test(normalized)
+  );
+}
+
+/**
+ * Any syntactically valid verified Google account email is permitted to sign in,
+ * while all messaging and collaboration remain strictly isolated per domain.
+ */
 export function isAllowedOrgEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   const normalized = normalizeEmail(email);
+  const parts = normalized.split('@');
+  if (parts.length !== 2) return false;
   return (
     normalized.length >= 5 &&
     normalized.length <= LIMITS.EMAIL_MAX &&
-    ORG_EMAIL_REGEX.test(normalized)
+    ORG_EMAIL_REGEX.test(normalized) &&
+    isValidDomain(parts[1])
   );
 }
 
@@ -95,15 +148,14 @@ export function extractOrgIdentity(email: string): {
   domain: AllowedDomain;
 } {
   const normalized = normalizeEmail(email);
-  const [rawHandle = 'student', rawDomain = 'edu-haifa.org.il'] = normalized.split('@');
+  const [rawHandle = 'user', rawDomain = 'edu-haifa.org.il'] = normalized.split('@');
   const sanitizedHandle = rawHandle
     .replace(/[^a-zA-Z0-9._-]/g, '')
     .slice(0, LIMITS.ORG_HANDLE_MAX);
-  const domain: AllowedDomain =
-    rawDomain === 'edu-haifa.org' ? 'edu-haifa.org' : 'edu-haifa.org.il';
+  const domain = normalizeDomain(rawDomain).slice(0, LIMITS.DOMAIN_MAX);
   return {
-    orgHandle: sanitizedHandle || 'student',
-    domain,
+    orgHandle: sanitizedHandle || 'user',
+    domain: isValidDomain(domain) ? domain : 'edu-haifa.org.il',
   };
 }
 

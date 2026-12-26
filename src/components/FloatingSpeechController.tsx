@@ -6,7 +6,8 @@ import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
  * while Hebrew text-to-speech is speaking or paused.
  */
 export function FloatingSpeechController() {
-  const { status, currentText, isActive, togglePause, restart, stop } = useHebrewSpeech();
+  const { status, currentText, rate, isActive, cycleRate, togglePause, restart, stop } =
+    useHebrewSpeech();
 
   if (!isActive) return null;
 
@@ -17,7 +18,7 @@ export function FloatingSpeechController() {
       dir="rtl"
       role="region"
       aria-label="בקרת הקראה"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] w-[calc(100vw-1.5rem)] max-w-md pointer-events-auto"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] w-[calc(100vw-1.5rem)] max-w-lg pointer-events-auto"
     >
       <div className="bg-white/75 hover:bg-white/90 backdrop-blur-md border border-slate-300/75 shadow-[0_10px_32px_rgba(15,23,42,0.16)] rounded-2xl px-3 py-2.5 flex items-center gap-2.5 transition-colors">
         <div
@@ -49,6 +50,17 @@ export function FloatingSpeechController() {
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={cycleRate}
+            aria-label={`מהירות הקראה ${rate} — לחץ לשינוי`}
+            title="שנה מהירות הקראה"
+            className="px-2 py-1.5 rounded-xl bg-white/85 hover:bg-slate-100 border border-slate-200/90 text-slate-700 text-[11px] font-bold tabular-nums cursor-pointer transition-colors"
+            dir="ltr"
+          >
+            {rate}×
+          </button>
+
           <button
             type="button"
             onClick={togglePause}

@@ -121,7 +121,7 @@ export function LicenseBadges({ compact = false, isStudent = false }: LicenseBad
       <div className="flex items-center gap-2 flex-wrap" dir="ltr">
         <span
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-300 bg-white text-xs font-bold text-slate-800"
-          title={`© ${year} ZOHARRB@Gmail.com`}
+          title={`© ${year} zoharrb@gmail.com`}
         >
           © {year}
         </span>
@@ -144,7 +144,7 @@ export function LicenseBadges({ compact = false, isStudent = false }: LicenseBad
       </div>
 
       <span className="text-[11px] font-mono text-slate-500" dir="ltr">
-        © {year} ZOHARRB@Gmail.com
+        © {year} zoharrb@gmail.com
       </span>
     </section>
   );

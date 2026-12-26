@@ -70,10 +70,10 @@ export function NewConversationModal({
 
     setSearching(true);
     try {
-      const peer = await findPeerByOrgEmail(trimmed);
+      const peer = await findPeerByOrgEmail(trimmed, me.domain);
       if (!peer) {
         setSearchError(
-          'לא נמצא תלמיד רשום עם כתובת זו. בקשו ממנו להתחבר תחילה, או התחברו עם קוד חדר.',
+          'לא נמצא משתמש רשום באותו דומיין עם כתובת זו. בקשו ממנו להתחבר תחילה, או התחברו עם קוד חדר.',
         );
         return;
       }
@@ -329,7 +329,7 @@ export function NewConversationModal({
                     dir="ltr"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="a@edu-haifa.org"
+                    placeholder={`name@${me.domain}`}
                     autoFocus
                     className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-500"
                   />

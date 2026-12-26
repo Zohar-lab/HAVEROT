@@ -1,14 +1,28 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { stripNiqqud } from '../data/symbolNiqqud';
 
 const SPEECH_STORAGE_KEY = 'kesher_haifa_speech_enabled';
+const SPEECH_RATE_STORAGE_KEY = 'kesher_haifa_speech_rate';
+const SPEECH_VOICE_STORAGE_KEY = 'kesher_haifa_speech_voice';
+
+export const SPEECH_RATES = [0.7, 0.85, 1.0, 1.2] as const;
+export type SpeechRate = (typeof SPEECH_RATES)[number];
 
 export type SpeechStatus = 'idle' | 'speaking' | 'paused';
+
+export interface VoiceOption {
+  voiceURI: string;
+  name: string;
+  lang: string;
+}
 
 interface SpeechSnapshot {
   speechEnabled: boolean;
   status: SpeechStatus;
   currentText: string;
+  rate: SpeechRate;
+  voiceURI: string;
+  hebrewVoices: VoiceOption[];
 }
 
 function loadInitialSpeechEnabled(): boolean {
@@ -22,7 +36,30 @@ function loadInitialSpeechEnabled(): boolean {
   }
 }
 
+function loadInitialRate(): SpeechRate {
+  try {
+    if (typeof localStorage === 'undefined') return 0.85;
+    const raw = Number(localStorage.getItem(SPEECH_RATE_STORAGE_KEY));
+    if (SPEECH_RATES.includes(raw as SpeechRate)) return raw as SpeechRate;
+    return 0.85;
+  } catch {
+    return 0.85;
+  }
+}
+
+function loadInitialVoiceURI(): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return localStorage.getItem(SPEECH_VOICE_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
 let speechEnabled = loadInitialSpeechEnabled();
+let rate: SpeechRate = loadInitialRate();
+let voiceURI = loadInitialVoiceURI();
+let hebrewVoices: VoiceOption[] = [];
 let status: SpeechStatus = 'idle';
 let currentText = '';
 let lastSpokenText = '';
@@ -32,14 +69,44 @@ let snapshot: SpeechSnapshot = {
   speechEnabled,
   status,
   currentText,
+  rate,
+  voiceURI,
+  hebrewVoices,
 };
 
 const listeners = new Set<() => void>();
 
 function emit() {
-  snapshot = { speechEnabled, status, currentText };
+  snapshot = { speechEnabled, status, currentText, rate, voiceURI, hebrewVoices };
   for (const listener of listeners) {
     listener();
+  }
+}
+
+function canUseSynth(): boolean {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window;
+}
+
+function refreshVoices(): void {
+  if (!canUseSynth()) return;
+  try {
+    const all = window.speechSynthesis.getVoices();
+    const filtered = all
+      .filter((v) => v.lang.toLowerCase().startsWith('he') || v.lang.toLowerCase().startsWith('iw'))
+      .map((v) => ({
+        voiceURI: v.voiceURI,
+        name: v.name,
+        lang: v.lang,
+      }));
+    const changed =
+      filtered.length !== hebrewVoices.length ||
+      filtered.some((v, idx) => v.voiceURI !== hebrewVoices[idx]?.voiceURI);
+    if (changed) {
+      hebrewVoices = filtered;
+      emit();
+    }
+  } catch {
+    // Ignore browser getVoices errors
   }
 }
 
@@ -52,7 +119,7 @@ function clearWatchdog() {
 
 function startWatchdog(gen: number) {
   clearWatchdog();
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  if (!canUseSynth()) return;
   watchdogTimer = window.setInterval(() => {
     if (gen !== utteranceGen) {
       clearWatchdog();
@@ -70,10 +137,6 @@ function startWatchdog(gen: number) {
       clearWatchdog();
     }
   }, 900);
-}
-
-function canUseSynth(): boolean {
-  return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
 export function stopSpeech(): void {
@@ -110,7 +173,15 @@ export function speakHebrew(rawText: string, force = false): void {
 
     const utter = new SpeechSynthesisUtterance(cleaned);
     utter.lang = 'he-IL';
-    utter.rate = 0.95;
+    utter.rate = rate;
+
+    const voices = synth.getVoices();
+    const chosen = voiceURI
+      ? voices.find((v) => v.voiceURI === voiceURI)
+      : voices.find((v) => v.lang.toLowerCase().startsWith('he') || v.lang.toLowerCase().startsWith('iw'));
+    if (chosen) {
+      utter.voice = chosen;
+    }
 
     utter.onstart = () => {
       if (gen !== utteranceGen) return;
@@ -159,6 +230,35 @@ export function speakHebrew(rawText: string, force = false): void {
     clearWatchdog();
     emit();
   }
+}
+
+export function setSpeechRate(nextRate: SpeechRate): void {
+  rate = nextRate;
+  try {
+    localStorage.setItem(SPEECH_RATE_STORAGE_KEY, String(nextRate));
+  } catch {
+    // Ignore storage errors
+  }
+  emit();
+}
+
+export function cycleSpeechRate(): void {
+  const idx = SPEECH_RATES.indexOf(rate);
+  const next = SPEECH_RATES[(idx + 1) % SPEECH_RATES.length];
+  setSpeechRate(next);
+  if (status !== 'idle' && (lastSpokenText || currentText)) {
+    speakHebrew(lastSpokenText || currentText, true);
+  }
+}
+
+export function setSpeechVoiceURI(nextURI: string): void {
+  voiceURI = nextURI;
+  try {
+    localStorage.setItem(SPEECH_VOICE_STORAGE_KEY, nextURI);
+  } catch {
+    // Ignore storage errors
+  }
+  emit();
 }
 
 export function pauseSpeech(): void {
@@ -218,6 +318,14 @@ export function toggleSpeechEnabled(): void {
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', stopSpeech);
   window.addEventListener('beforeunload', stopSpeech);
+  if (canUseSynth()) {
+    refreshVoices();
+    try {
+      window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+    } catch {
+      // Fallback ignored
+    }
+  }
 }
 
 function subscribe(listener: () => void): () => void {
@@ -239,6 +347,10 @@ function getSnapshot(): SpeechSnapshot {
 export function useHebrewSpeech() {
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
+  useEffect(() => {
+    refreshVoices();
+  }, []);
+
   const speak = useCallback((text: string, force = false) => {
     speakHebrew(text, force);
   }, []);
@@ -247,8 +359,14 @@ export function useHebrewSpeech() {
     speechEnabled: state.speechEnabled,
     status: state.status,
     currentText: state.currentText,
+    rate: state.rate,
+    voiceURI: state.voiceURI,
+    hebrewVoices: state.hebrewVoices,
     isActive: state.status !== 'idle',
     toggleSpeech: toggleSpeechEnabled,
+    setRate: setSpeechRate,
+    cycleRate: cycleSpeechRate,
+    setVoiceURI: setSpeechVoiceURI,
     speak,
     stop: stopSpeech,
     pause: pauseSpeech,

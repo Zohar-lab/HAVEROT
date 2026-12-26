@@ -82,3 +82,34 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Accessibility display overrides */
+html.a11y-large-text {
+  font-size: 112.5%;
+}
+
+html.a11y-high-contrast,
+html.a11y-high-contrast body,
+html.a11y-high-contrast #root {
+  background-color: #ffffff;
+  color: #020617;
+}
+
+html.a11y-high-contrast .border,
+html.a11y-high-contrast [class*="border-slate-200"],
+html.a11y-high-contrast [class*="border-slate-100"] {
+  border-color: #334155 !important;
+}
+
+html.a11y-high-contrast [class*="text-slate-500"],
+html.a11y-high-contrast [class*="text-slate-600"] {
+  color: #0f172a !important;
+}
+
+html.a11y-high-contrast button:focus-visible,
+html.a11y-high-contrast input:focus-visible,
+html.a11y-high-contrast select:focus-visible,
+html.a11y-high-contrast textarea:focus-visible {
+  outline: 3px solid #1d4ed8 !important;
+  outline-offset: 2px !important;
+}

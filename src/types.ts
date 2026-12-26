@@ -120,6 +120,7 @@ export interface RoomDoc {
   lastMessageSenderId: string;
   status: RoomStatus;
   stationCode: string;
+  domain?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   lastMessageAt?: Timestamp | null;
@@ -257,3 +258,13 @@ export interface FloodIncidentDoc {
   reviewedAt?: Timestamp | null;
 }
 
+export interface CustomSymbolDoc {
+  id: string;
+  word: string;
+  niqqudWord: string;
+  emoji: string;
+  familyId: string;
+  domain: string;
+  createdBy: string;
+  createdAt?: Timestamp | null;
+}
