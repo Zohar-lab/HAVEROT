@@ -127,10 +127,10 @@ export function TeacherFeedbackModal({
                 id="teacher-feedback-title"
                 className="text-base font-bold text-slate-900 leading-tight"
               >
-                משוב למורים וצוות חינוכי
+                משוב למפתח (מורים וצוות חינוכי)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 truncate">
-                המשוב נשלח ישירות למסוף הניהול של מנהל העל
+                המשוב נשמר במסוף הניהול עבור המפתח (zoharrb@gmail.com)
               </p>
             </div>
           </div>
@@ -292,10 +292,19 @@ export function TeacherFeedbackModal({
                 />
               </div>
 
-              <div className="text-[11px] text-slate-500 leading-relaxed">
-                נשלח בשם: <strong className="text-slate-700">{me.displayName}</strong>{' '}
-                (<span dir="ltr" className="font-mono">@{me.orgHandle}</span>) · מקור:{' '}
-                {FEEDBACK_SOURCE_LABELS[source]}
+              <div className="text-[11px] text-slate-500 leading-relaxed flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  נשלח בשם: <strong className="text-slate-700">{me.displayName}</strong>{' '}
+                  (<span dir="ltr" className="font-mono">@{me.orgHandle}</span>) · מקור:{' '}
+                  {FEEDBACK_SOURCE_LABELS[source]}
+                </span>
+                <a
+                  href="mailto:zoharrb@gmail.com?subject=%D7%9E%D7%A9%D7%95%D7%91%20%D7%9E%D7%9E%D7%95%D7%A8%D7%94%20-%20%D7%9E%D7%90%D7%9E%D7%9F%20%D7%AA%D7%A7%D7%A9%D7%95%D7%A8%D7%AA%20%D7%A1%D7%9E%D7%9C%D7%99%D7%9D"
+                  dir="ltr"
+                  className="font-mono font-semibold text-blue-700 hover:underline shrink-0"
+                >
+                  zoharrb@gmail.com
+                </a>
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">

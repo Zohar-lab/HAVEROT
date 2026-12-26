@@ -310,7 +310,7 @@ export function PracticeWorkspace({
     >
       {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -445,7 +445,7 @@ export function PracticeWorkspace({
       </header>
 
       {/* Main Practice Grid */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 lg:gap-8 xl:gap-10 2xl:gap-12 items-start">
         {/* Practice Writing & Sentence Display Column */}
         <section
           className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden"
@@ -566,7 +566,7 @@ export function PracticeWorkspace({
           </div>
 
           {/* Composer Form */}
-          <form onSubmit={handleSubmit} className="p-4 space-y-3">
+          <form onSubmit={handleSubmit} className="p-4 sm:p-5 lg:p-6 space-y-3.5 sm:space-y-4">
             {/* Active Token Tray */}
             <div className="min-h-[64px] rounded-xl bg-slate-50 border border-slate-200/80 p-2.5 flex flex-wrap items-center gap-1.5">
               {composerTokens.length === 0 ? (
@@ -705,7 +705,7 @@ export function PracticeWorkspace({
       </main>
 
       <footer className="border-t border-slate-200/80 bg-white/80">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
           <LicenseBadges compact />
           <span className="text-[11px] text-slate-400">
             {mode === 'guest'

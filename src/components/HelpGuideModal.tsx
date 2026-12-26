@@ -18,6 +18,7 @@ import {
 } from '../data/helpContent';
 import { stripNiqqud } from '../data/symbolNiqqud';
 import { stopSpeech, useHebrewSpeech } from '../hooks/useHebrewSpeech';
+import { LicenseBadges } from './LicenseBadges';
 
 interface HelpGuideModalProps {
   open: boolean;
@@ -397,7 +398,11 @@ export function HelpGuideModal({
               })
             )}
 
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+            <div className="pt-2 space-y-3 border-t border-slate-100">
+              <div className="flex justify-center sm:justify-start">
+                <LicenseBadges compact isStudent={isStudentTab} />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-4">
                 <button
                   type="button"
@@ -433,6 +438,7 @@ export function HelpGuideModal({
               >
                 {isStudentTab ? 'חֲזָרָה לַשִּׂיחָה' : 'סגור מדריך'}
               </button>
+              </div>
             </div>
           </div>
         </div>

@@ -88,29 +88,30 @@ function saveWordList(key: string, words: string[]) {
 }
 
 function FamilyIcon({ iconKey }: { iconKey: SymbolFamily['iconKey'] | 'custom' }) {
+  const cls = 'w-5 h-5 sm:w-6 sm:h-6 xl:w-[26px] xl:h-[26px]';
   switch (iconKey) {
     case 'smile':
-      return <Smile className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Smile className={cls} strokeWidth={2} />;
     case 'heart':
-      return <Heart className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Heart className={cls} strokeWidth={2} />;
     case 'zap':
-      return <Zap className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Zap className={cls} strokeWidth={2} />;
     case 'school':
-      return <School className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <School className={cls} strokeWidth={2} />;
     case 'help':
-      return <HelpCircle className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <HelpCircle className={cls} strokeWidth={2} />;
     case 'link':
-      return <Link2 className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Link2 className={cls} strokeWidth={2} />;
     case 'utensils':
-      return <Utensils className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Utensils className={cls} strokeWidth={2} />;
     case 'users':
-      return <Users className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Users className={cls} strokeWidth={2} />;
     case 'home':
-      return <Home className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Home className={cls} strokeWidth={2} />;
     case 'sun':
-      return <Sun className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Sun className={cls} strokeWidth={2} />;
     case 'custom':
-      return <Sparkles className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+      return <Sparkles className={cls} strokeWidth={2} />;
   }
 }
 
@@ -119,27 +120,27 @@ const SIZE_CLASSES: Record<
   { grid: string; card: string; iconWrap: string; iconSvg: string; emoji: string; word: string }
 > = {
   sm: {
-    grid: 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-6 gap-2',
-    card: 'min-h-[76px] px-2 py-2 gap-1.5 rounded-xl',
-    iconWrap: 'w-8 h-8 rounded-lg',
-    iconSvg: 'w-5 h-5',
+    grid: 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-6 gap-2.5 sm:gap-3',
+    card: 'min-h-[82px] px-2.5 py-2.5 gap-2 rounded-xl',
+    iconWrap: 'w-9 h-9 rounded-lg',
+    iconSvg: 'w-6 h-6',
     emoji: 'text-xl',
     word: 'text-xs',
   },
   md: {
-    grid: 'grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3',
-    card: 'min-h-[100px] sm:min-h-[106px] px-2.5 py-3 gap-2 rounded-2xl',
-    iconWrap: 'w-11 h-11 rounded-xl',
-    iconSvg: 'w-7 h-7',
-    emoji: 'text-2xl',
+    grid: 'grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-3.5 xl:gap-4',
+    card: 'min-h-[108px] sm:min-h-[118px] xl:min-h-[126px] px-3 py-3.5 gap-2.5 rounded-2xl',
+    iconWrap: 'w-12 h-12 sm:w-14 sm:h-14 rounded-xl',
+    iconSvg: 'w-8 h-8 sm:w-9 sm:h-9',
+    emoji: 'text-2xl sm:text-3xl',
     word: 'text-sm sm:text-[15px]',
   },
   lg: {
-    grid: 'grid-cols-2 sm:grid-cols-3 gap-3',
-    card: 'min-h-[132px] sm:min-h-[144px] px-3 py-4 gap-3 rounded-2xl',
-    iconWrap: 'w-14 h-14 rounded-2xl',
-    iconSvg: 'w-9 h-9',
-    emoji: 'text-3xl',
+    grid: 'grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4 xl:gap-5',
+    card: 'min-h-[140px] sm:min-h-[156px] xl:min-h-[168px] px-3.5 py-4.5 gap-3 rounded-2xl',
+    iconWrap: 'w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl',
+    iconSvg: 'w-10 h-10 sm:w-11 sm:h-11',
+    emoji: 'text-3xl sm:text-4xl',
     word: 'text-base sm:text-lg',
   },
 };
@@ -294,7 +295,7 @@ export function SymbolBoard({
 
   return (
     <section
-      className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-4 sm:p-5 space-y-4"
+      className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-4 sm:p-5 lg:p-6 xl:p-7 space-y-5 lg:space-y-6"
       aria-label="לוח סמלים"
     >
       {/* Header with quick actions */}
@@ -486,7 +487,7 @@ export function SymbolBoard({
       {/* Category tabs (hidden only when searching) */}
       {!isSearching && (
         <div
-          className="flex flex-wrap gap-1.5"
+          className="flex flex-wrap gap-2 sm:gap-2.5 lg:gap-3"
           role="tablist"
           aria-label="משפחות סמלים"
         >
@@ -503,14 +504,18 @@ export function SymbolBoard({
                   setActiveFamilyId(family.id);
                   onSelectFamily?.(family.label);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl border text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   selected
                     ? family.tabActiveClass
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50 hover:border-slate-300'
                 }`}
               >
                 <span
-                  className={selected ? 'text-white' : family.iconTintClass}
+                  className={`w-8 h-8 sm:w-9 sm:h-9 xl:w-10 xl:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                    selected
+                      ? 'bg-white/20 text-white'
+                      : `bg-slate-50 ${family.iconTintClass}`
+                  }`}
                   aria-hidden="true"
                 >
                   <FamilyIcon iconKey={family.iconKey} />
@@ -529,14 +534,18 @@ export function SymbolBoard({
                 setActiveFamilyId('custom');
                 onSelectFamily?.('סמלים אישיים');
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs sm:text-[13px] font-semibold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl border text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                 activeFamilyId === 'custom'
                   ? CUSTOM_FAMILY_STYLE.tabActiveClass
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50 hover:border-slate-300'
               }`}
             >
               <span
-                className={activeFamilyId === 'custom' ? 'text-white' : CUSTOM_FAMILY_STYLE.iconTintClass}
+                className={`w-8 h-8 sm:w-9 sm:h-9 xl:w-10 xl:h-10 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                  activeFamilyId === 'custom'
+                    ? 'bg-white/20 text-white'
+                    : `bg-slate-50 ${CUSTOM_FAMILY_STYLE.iconTintClass}`
+                }`}
                 aria-hidden="true"
               >
                 <FamilyIcon iconKey="custom" />

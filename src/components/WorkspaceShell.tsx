@@ -30,6 +30,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  MessageSquarePlus,
   Monitor,
   Pencil,
   PenLine,
@@ -1313,7 +1314,7 @@ export function WorkspaceShell({
     <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
       {/* Sleek Modern Single-Row Header */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Start Zone: Menu + Brand */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <div className="flex items-center gap-0.5 shrink-0">
@@ -1430,6 +1431,22 @@ export function WorkspaceShell({
                   className="hidden lg:inline-flex"
                 />
               </div>
+            )}
+
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFeedbackSource('workspace');
+                  setFeedbackOpen(true);
+                }}
+                aria-label="משוב למפתח"
+                title="שליחת משוב למפתח (zoharrb@gmail.com)"
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#F5F1FC] hover:bg-[#ebe3f9] text-[#3B266B] font-semibold text-xs border border-[#DDD2F2] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5 text-[#6847B0] shrink-0" />
+                <span className="hidden xl:inline">משוב למפתח</span>
+              </button>
             )}
 
             <button
@@ -1579,7 +1596,7 @@ export function WorkspaceShell({
           role="alert"
           className="bg-[#FDF2F4] border-b border-[#EBC0CA] px-3 sm:px-6 py-2.5"
         >
-          <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 text-[#5C1F2F] font-semibold">
               <AlertTriangle className="w-4 h-4 text-[#B3435E] shrink-0" />
               <span>
@@ -1647,7 +1664,7 @@ export function WorkspaceShell({
       )}
 
       {/* Main Balanced Workspace Grid */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-3 sm:py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 lg:gap-8 xl:gap-10 2xl:gap-12 items-start">
         {/* Conversation & Sentence Builder Column */}
         <section
           className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden"
@@ -2258,7 +2275,7 @@ export function WorkspaceShell({
 
       {/* Subtle Copyright & Help Footer */}
       <footer className="border-t border-slate-200/80 bg-white/80 mt-auto">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
           <LicenseBadges compact isStudent={isStudent} />
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             {isStudent && (
@@ -2281,6 +2298,22 @@ export function WorkspaceShell({
               {isStudent ? 'מַדְרִיךְ' : 'מדריך שימוש'}
             </button>
             <span aria-hidden="true">·</span>
+            {isStaff && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedbackSource('workspace');
+                    setFeedbackOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-[#6847B0] hover:text-[#3B266B] font-semibold cursor-pointer"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5" />
+                  <span>משוב למפתח</span>
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setAboutOpen(true)}
