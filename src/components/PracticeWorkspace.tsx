@@ -645,9 +645,9 @@ export function PracticeWorkspace({
                 type="button"
                 onClick={() => setComposerTokens((prev) => prev.slice(0, -1))}
                 disabled={composerTokens.length === 0}
-                className="inline-flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
               >
-                <Delete className="w-3.5 h-3.5 shrink-0" />
+                <Delete className="w-4 h-4 -scale-x-100 shrink-0 text-slate-600" />
                 <span>{effectiveNiqqud ? 'מְחַק' : 'מחק אחרון'}</span>
               </button>
 
@@ -658,9 +658,10 @@ export function PracticeWorkspace({
                   setManualText('');
                 }}
                 disabled={composerTokens.length === 0 && !manualText}
-                className="py-2.5 px-2 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl bg-slate-50 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
               >
-                {effectiveNiqqud ? 'נַקֵּה' : 'נקה הכל'}
+                <Trash2 className="w-4 h-4 shrink-0" />
+                <span>{effectiveNiqqud ? 'נַקֵּה' : 'נקה הכל'}</span>
               </button>
 
               <button

@@ -833,6 +833,63 @@ export async function markMemberRead(roomId: string, member: RoomMemberDoc): Pro
   }
 }
 
+export async function renameRoom(room: RoomDoc, rawTitle: string): Promise<string> {
+  const title = sanitizeText(rawTitle, LIMITS.ROOM_TITLE_MAX);
+  if (!title) {
+    throw new Error('נא להזין שם חדר תקין.');
+  }
+  const path = `rooms/${room.roomId}`;
+  try {
+    await updateDoc(doc(db, 'rooms', room.roomId), {
+      title,
+      updatedAt: serverTimestamp(),
+    });
+    return title;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setRoomChatPaused(room: RoomDoc, paused: boolean): Promise<void> {
+  if (room.status !== 'active') return;
+  const path = `rooms/${room.roomId}`;
+  try {
+    await updateDoc(doc(db, 'rooms', room.roomId), {
+      chatPaused: Boolean(paused),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function setMemberHandRaised(
+  roomId: string,
+  targetMember: RoomMemberDoc,
+  raised: boolean,
+  isSelf: boolean,
+): Promise<void> {
+  const path = `rooms/${roomId}/members/${targetMember.uid}`;
+  try {
+    if (isSelf) {
+      await updateDoc(doc(db, 'rooms', roomId, 'members', targetMember.uid), {
+        displayName: targetMember.displayName,
+        orgHandle: targetMember.orgHandle,
+        domain: targetMember.domain,
+        stationLabel: targetMember.stationLabel,
+        handRaised: Boolean(raised),
+        lastReadAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, 'rooms', roomId, 'members', targetMember.uid), {
+        handRaised: Boolean(raised),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function addTeacher(
   me: UserProfile,
   rawEmail: string,

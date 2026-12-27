@@ -23,6 +23,7 @@ import {
   CheckCircle2,
   Copy,
   Delete,
+  Hand,
   HeartHandshake,
   Info,
   Link2,
@@ -32,14 +33,17 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Monitor,
+  PauseCircle,
   Pencil,
   PenLine,
+  PlayCircle,
   Plus,
   Search,
   Send,
   Shield,
   SlidersHorizontal,
   Trash2,
+  Users,
   Volume2,
   VolumeX,
   Wifi,
@@ -87,7 +91,10 @@ import {
   isStaffRole,
   logFloodIncident,
   markMemberRead,
+  renameRoom,
   sendRoomMessage,
+  setMemberHandRaised,
+  setRoomChatPaused,
   triggerGatewayBlock,
   updateUserStationLabel,
 } from '../lib/workspaceService';
@@ -135,6 +142,7 @@ import { HelpGuideModal } from './HelpGuideModal';
 import { InfoHelpButton } from './InfoHelpButton';
 import { LessonTemplatesModal } from './LessonTemplatesModal';
 import { LicenseBadges } from './LicenseBadges';
+import { MeetingControlBar, type RoomDrawerTab } from './MeetingControlBar';
 import { NewConversationModal } from './NewConversationModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PracticeWorkspace } from './PracticeWorkspace';
@@ -166,6 +174,16 @@ function formatTime(ts?: { toDate: () => Date } | null): string {
   } catch {
     return '';
   }
+}
+
+function formatDuration(startedAtMs: number, nowMs: number): string {
+  if (!startedAtMs || nowMs <= startedAtMs) return '00:00';
+  const totalSec = Math.floor((nowMs - startedAtMs) / 1000);
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
 export function WorkspaceShell({
@@ -217,6 +235,9 @@ export function WorkspaceShell({
   >('approvals');
   const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
+  const [infoDrawerTab, setInfoDrawerTab] = useState<RoomDrawerTab>('participants');
+  const [meetingTick, setMeetingTick] = useState(() => Date.now());
+  const prevPeerHandRef = useRef<boolean>(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -390,12 +411,36 @@ export function WorkspaceShell({
   const isRoomClosed =
     activeRoom?.status === 'closed' || activeRoom?.status === 'archived';
   const isRoomPending = activeRoom?.status === 'pending_approval';
-  const canSendInRoom = Boolean(activeRoom && activeRoom.status === 'active');
+  const isCreator = Boolean(activeRoom && activeRoom.createdBy === me.uid);
+  const canManageHost = Boolean(activeRoom && (isCreator || isStaff) && !isRoomClosed);
+  const isChatPaused = Boolean(activeRoom?.chatPaused);
+  const isChatPausedForMe = isChatPaused && !isStaff;
+  const canSendInRoom = Boolean(
+    activeRoom && activeRoom.status === 'active' && !isChatPausedForMe,
+  );
+
+  const myMember = useMemo(
+    () => members.find((m) => m.uid === me.uid) || null,
+    [members, me.uid],
+  );
 
   const peerMember = useMemo(
     () => members.find((m) => m.uid !== me.uid) || null,
     [members, me.uid],
   );
+
+  const myHandRaised = Boolean(myMember?.handRaised);
+  const raisedMembers = useMemo(
+    () => members.filter((m) => Boolean(m.handRaised)),
+    [members],
+  );
+
+  const activeRoomStartedMs =
+    activeRoom?.createdAt?.toMillis?.() ?? activeRoom?.updatedAt?.toMillis?.() ?? 0;
+  const meetingDurationLabel =
+    activeRoom?.status === 'active' && activeRoomStartedMs > 0
+      ? formatDuration(activeRoomStartedMs, meetingTick)
+      : '';
 
   const peerUid = useMemo(() => {
     if (!activeRoom) return null;
@@ -810,6 +855,25 @@ export function WorkspaceShell({
     );
     return unsubscribe;
   }, [activeRoomId]);
+
+  useEffect(() => {
+    if (!activeRoom || activeRoom.status !== 'active') return;
+    setMeetingTick(Date.now());
+    const timer = window.setInterval(() => setMeetingTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [activeRoom?.roomId, activeRoom?.status]);
+
+  useEffect(() => {
+    const peerHandNow = Boolean(peerMember?.handRaised);
+    if (peerHandNow && !prevPeerHandRef.current && peerMember) {
+      showToast(
+        isStudent
+          ? `${peerMember.displayName} הֵרִים יָד`
+          : `${peerMember.displayName} הרים יד`,
+      );
+    }
+    prevPeerHandRef.current = peerHandNow;
+  }, [peerMember?.uid, peerMember?.handRaised, peerMember?.displayName, isStudent, showToast]);
 
   useEffect(() => {
     setPeerTyping(false);
@@ -1297,6 +1361,66 @@ export function WorkspaceShell({
     showToast('השיחה נסגרה וכל התוכן נמחק לצמיתות');
   };
 
+  const handleOpenDrawerTab = (tab: RoomDrawerTab) => {
+    setInfoDrawerTab(tab);
+    setInfoDrawerOpen(true);
+  };
+
+  const handleLeaveRoomView = async () => {
+    await disconnectLan(true);
+    setInfoDrawerOpen(false);
+    setComposerTokens([]);
+    setManualText('');
+    setActiveRoomId(null);
+    showToast(isStudent ? 'יָצָאתָ מֵהַשִּׂיחָה' : 'יצאת מהתצוגה — החדר נשאר פתוח');
+  };
+
+  const handleRenameActiveRoom = async (title: string) => {
+    if (!activeRoom) return;
+    const updated = await renameRoom(activeRoom, title);
+    showToast(`שם השיחה עודכן ל-"${updated}"`);
+  };
+
+  const handleToggleChatPaused = async (paused?: boolean) => {
+    if (!activeRoom) return;
+    const next = typeof paused === 'boolean' ? paused : !isChatPaused;
+    try {
+      await setRoomChatPaused(activeRoom, next);
+      showToast(next ? 'כתיבת התלמיד הוקפאה זמנית' : 'כתיבת התלמיד חודשה');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'לא ניתן היה לעדכן את מצב הכתיבה');
+    }
+  };
+
+  const handleToggleMyHand = async () => {
+    if (!activeRoom || !myMember) return;
+    const next = !myHandRaised;
+    try {
+      await setMemberHandRaised(activeRoom.roomId, myMember, next, true);
+      showToast(
+        next
+          ? isStudent
+            ? 'הֵרַמְתָּ יָד'
+            : 'היד הורמה'
+          : isStudent
+            ? 'הַיָּד הוּרְדָה'
+            : 'היד הורדה',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'לא ניתן היה לעדכן הרמת יד');
+    }
+  };
+
+  const handleLowerMemberHand = async (target: RoomMemberDoc) => {
+    if (!activeRoom) return;
+    try {
+      await setMemberHandRaised(activeRoom.roomId, target, false, target.uid === me.uid);
+      showToast(target.uid === me.uid ? 'היד הורדה' : `היד של ${target.displayName} הורדה`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'לא ניתן היה להוריד יד');
+    }
+  };
+
   const participantsCount = activeRoom ? activeRoom.participantIds.length : 1;
 
   if (practiceOpen) {
@@ -1700,6 +1824,14 @@ export function WorkspaceShell({
                             ? 'מִשְׁתַּתֵּף 1'
                             : 'משתתף 1'}
                       </span>
+                      {meetingDurationLabel && activeRoom.status === 'active' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono text-slate-700 tabular-nums" dir="ltr">
+                            {meetingDurationLabel}
+                          </span>
+                        </>
+                      )}
                       {activeRoom.status === 'active' && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -1722,6 +1854,14 @@ export function WorkspaceShell({
                             onOpenHelp={openHelp}
                             label="הסבר על הצפנה ואבטחה"
                           />
+                        </>
+                      )}
+                      {isChatPaused && activeRoom.status === 'active' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-amber-700 font-semibold">
+                            {isStudent ? 'מוּקְפָּא' : 'כתיבה מוקפאת'}
+                          </span>
                         </>
                       )}
                       {activeRoom.stationCode && (
@@ -1776,14 +1916,27 @@ export function WorkspaceShell({
                 </>
               )}
               {activeRoom ? (
-                <button
-                  type="button"
-                  onClick={() => setInfoDrawerOpen(true)}
-                  aria-label="פרטי חיבור"
-                  className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <Info className="w-4 h-4" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDrawerTab('participants')}
+                    aria-label="פתח חלונית משתתפים"
+                    title="משתתפים"
+                    className="h-8 px-2 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 inline-flex items-center gap-1 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Users className="w-4 h-4" />
+                    <span className="tabular-nums">{participantsCount}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDrawerTab('details')}
+                    aria-label="פרטי חיבור ואבטחה"
+                    title="פרטי חיבור ואבטחה"
+                    className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <Info className="w-4 h-4" />
+                  </button>
+                </>
               ) : (
                 <InfoHelpButton
                   topicId="connect-room"
@@ -1794,6 +1947,46 @@ export function WorkspaceShell({
               )}
             </div>
           </div>
+
+          {/* Live Raised-Hand Notification Bar */}
+          {activeRoom && activeRoom.status === 'active' && raisedMembers.length > 0 && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-950"
+            >
+              <div className="flex items-center gap-2 min-w-0 font-semibold">
+                <Hand className="w-4 h-4 text-amber-700 shrink-0" />
+                <span className="truncate">
+                  {raisedMembers.length === 1
+                    ? raisedMembers[0].uid === me.uid
+                      ? isStudent
+                        ? 'הַיָּד שֶׁלְּךָ מוּרֶמֶת'
+                        : 'היד שלך מורמת'
+                      : isStudent
+                        ? `${raisedMembers[0].displayName} הֵרִים יָד`
+                        : `${raisedMembers[0].displayName} הרים יד`
+                    : `${raisedMembers.length} ידיים מורמות בשיחה`}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(canManageHost || raisedMembers.some((m) => m.uid === me.uid)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = canManageHost
+                        ? raisedMembers.find((m) => m.uid !== me.uid) || raisedMembers[0]
+                        : myMember;
+                      if (target) void handleLowerMemberHand(target);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    הורד יד
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Messages Stream */}
           <div
@@ -1847,12 +2040,12 @@ export function WorkspaceShell({
                 </div>
                 <div className="space-y-1 max-w-xs">
                   <div className="text-base font-bold text-slate-900">
-                    {isStudent ? 'מַמְתִּין לְאִשּׁוּר מוֹרָה' : 'ממתין לאישור מורה'}
+                    {isStudent ? 'חֶדֶר הַמְתָּנָה · מַמְתִּין לְאִשּׁוּר' : 'חדר המתנה · ממתין לאישור מורה'}
                   </div>
                   <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                     {isStudent
-                      ? 'הַמּוֹרָה תְּאַשֵּׁר אֶת הַשִּׂיחָה מִיָּד, וְאָז נוּכַל לְדַבֵּר בְּיַחַד.'
-                      : 'כל שיחה נפתחת רק לאחר אישור מורה. שליחת הודעות והצטרפות ייפתחו מיד לאחר האישור.'}
+                      ? 'הַמּוֹרָה תְּאַשֵּׁר אֶת הַכְּנִיסָה מִיָּד, וְאָז נוּכַל לְדַבֵּר בְּיַחַד.'
+                      : 'בדומה לחדר המתנה ב-Zoom / Meet, השיחה תיפתח לשליחה ולהצטרפות מיד לאחר אישור המורה.'}
                   </p>
                 </div>
                 {activeRoom.stationCode && (
@@ -1871,7 +2064,7 @@ export function WorkspaceShell({
                       className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      אשר שיחה
+                      אשר כניסה לשיחה
                     </button>
                     <button
                       type="button"
@@ -1913,8 +2106,8 @@ export function WorkspaceShell({
               </div>
             ) : activeRoom.status === 'waiting' && messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-5 gap-3">
-                <div className="text-xs font-medium text-slate-500">
-                  החדר מאושר — ממתין שהמחשב השני יצטרף
+                <div className="text-xs font-semibold text-slate-600">
+                  הפגישה מוכנה — שתפו את הקוד או הקישור להצטרפות
                 </div>
                 <div
                   dir="ltr"
@@ -1923,20 +2116,30 @@ export function WorkspaceShell({
                   {activeRoom.stationCode}
                 </div>
                 <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
-                  העתיקו את הקוד או השתמשו ב&quot;העתק קישור&quot; למעלה לשיתוף עם המחשב השני.
+                  העתיקו את הקוד או שלחו קישור ישיר לחבר השני כדי להתחיל את השיחה.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyWaitCode()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
-                >
-                  {copiedWaitCode ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-300" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  {copiedWaitCode ? 'הועתק' : 'העתק קוד'}
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyWaitCode()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                  >
+                    {copiedWaitCode ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-300" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    {copiedWaitCode ? 'הועתק' : 'העתק קוד'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyInviteLink()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    העתק קישור הזמנה
+                  </button>
+                </div>
               </div>
             ) : messages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 gap-2 text-slate-500">
@@ -2045,6 +2248,32 @@ export function WorkspaceShell({
             onSubmit={handleComposerSubmit}
             className="p-4 border-t border-slate-100 bg-white space-y-3"
           >
+            {activeRoom && activeRoom.status === 'active' && isChatPaused && (
+              <div
+                role="status"
+                className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-950"
+              >
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <PauseCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                  {isStaff
+                    ? 'כתיבת התלמיד מוקפאת זמנית — מורים יכולים להמשיך לשלוח הנחיות'
+                    : isStudent
+                      ? 'הַמּוֹרָה הִקְפִּיאָה זְמַנִּית אֶת הַכְּתִיבָה'
+                      : 'המורה הקפיא זמנית את הכתיבה בשיחה'}
+                </span>
+                {canManageHost && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleChatPaused(false)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    <PlayCircle className="w-3.5 h-3.5" />
+                    חדש
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-semibold text-slate-700 leading-normal">
@@ -2162,9 +2391,13 @@ export function WorkspaceShell({
                       ? isStudent
                         ? 'הַשִּׂיחָה סְגוּרָה'
                         : 'השיחה סגורה והתוכן נמחק'
-                      : isStudent
-                        ? 'אוֹ הַקְלִידוּ מִלָּה / מִשְׁפָּט...'
-                        : 'או הקלידו מילה / משפט חופשי...'
+                      : isChatPausedForMe
+                        ? isStudent
+                          ? 'הַכְּתִיבָה מוּקְפֵּאת כָּרֶגַע...'
+                          : 'הכתיבה מוקפאת זמנית על ידי המארח...'
+                        : isStudent
+                          ? 'אוֹ הַקְלִידוּ מִלָּה / מִשְׁפָּט...'
+                          : 'או הקלידו מילה / משפט חופשי...'
                 }
                 aria-label="הקלדה ידנית של הודעה"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:bg-slate-50"
@@ -2189,16 +2422,17 @@ export function WorkspaceShell({
                   disabled={composerTokens.length === 0}
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <Delete className="w-3.5 h-3.5 shrink-0" />
-                  {isStudent ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}
+                  <Delete className="w-4 h-4 -scale-x-100 shrink-0 text-slate-600" />
+                  <span>{isStudent ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleClearComposer}
                   disabled={composerTokens.length === 0 && !manualText}
-                  className="py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  {isStudent ? 'נַקֵּה הַכֹּל' : 'נקה הכל'}
+                  <Trash2 className="w-4 h-4 shrink-0" />
+                  <span>{isStudent ? 'נַקֵּה הַכֹּל' : 'נקה הכל'}</span>
                 </button>
                 <button
                   type="submit"
@@ -2244,6 +2478,32 @@ export function WorkspaceShell({
               </div>
             </div>
           </form>
+
+          {/* Zoom / Google Meet-style Conversation Control Bar */}
+          {activeRoom && (
+            <MeetingControlBar
+              room={activeRoom}
+              isStudent={isStudent}
+              canManageHost={canManageHost}
+              canRaiseHand={activeRoom.status === 'active' && Boolean(myMember)}
+              speechEnabled={speechEnabled}
+              myHandRaised={myHandRaised}
+              raisedHandsCount={raisedMembers.length}
+              participantsCount={participantsCount}
+              chatPaused={isChatPaused}
+              onToggleSpeech={() => {
+                const next = toggleSpeech();
+                showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית הושתקה');
+              }}
+              onToggleHand={() => void handleToggleMyHand()}
+              onOpenDrawerTab={handleOpenDrawerTab}
+              onCopyCode={() => void handleCopyWaitCode()}
+              onCopyInviteLink={() => void handleCopyInviteLink()}
+              onToggleChatPaused={() => void handleToggleChatPaused()}
+              onLeaveRoom={() => void handleLeaveRoomView()}
+              onEndAndWipeRoom={() => void handleCloseAndWipeActiveRoom()}
+            />
+          )}
         </section>
 
         {/* Modern Symbol Library Column */}
@@ -2531,33 +2791,32 @@ export function WorkspaceShell({
         </div>
       )}
 
-      {/* Room Info & LAN Drawer */}
+      {/* Room Participants, Host Controls & Details Modal */}
       {activeRoom && infoDrawerOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-[1px] flex justify-end"
-          onClick={() => setInfoDrawerOpen(false)}
-        >
-          <div onClick={(e) => e.stopPropagation()} className="h-full">
-            <RoomInfoDrawer
-              open={infoDrawerOpen}
-              room={activeRoom}
-              members={members}
-              myUid={me.uid}
-              isStaff={isStaff}
-              e2eeStatus={e2eeStatus}
-              e2eeFingerprint={e2eeFingerprint}
-              p2pStatus={p2pStatus}
-              iceState={iceState}
-              latencyMs={latencyMs}
-              onClose={() => setInfoDrawerOpen(false)}
-              onConnectLan={() => void connectLan()}
-              onDisconnectLan={() => void disconnectLan(true)}
-              onPingLan={sendPing}
-              onApproveRoom={() => void handleApproveActiveRoom()}
-              onCloseAndWipeRoom={() => void handleCloseAndWipeActiveRoom()}
-            />
-          </div>
-        </div>
+        <RoomInfoDrawer
+          open={infoDrawerOpen}
+          initialTab={infoDrawerTab}
+          room={activeRoom}
+          members={members}
+          myUid={me.uid}
+          isStaff={isStaff}
+          durationLabel={meetingDurationLabel}
+          e2eeStatus={e2eeStatus}
+          e2eeFingerprint={e2eeFingerprint}
+          p2pStatus={p2pStatus}
+          iceState={iceState}
+          latencyMs={latencyMs}
+          onClose={() => setInfoDrawerOpen(false)}
+          onCopyInviteLink={() => void handleCopyInviteLink()}
+          onRenameRoom={handleRenameActiveRoom}
+          onToggleChatPaused={(paused) => handleToggleChatPaused(paused)}
+          onLowerHand={handleLowerMemberHand}
+          onConnectLan={() => void connectLan()}
+          onDisconnectLan={() => void disconnectLan(true)}
+          onPingLan={sendPing}
+          onApproveRoom={() => void handleApproveActiveRoom()}
+          onCloseAndWipeRoom={() => void handleCloseAndWipeActiveRoom()}
+        />
       )}
 
       {/* Connect Modal */}

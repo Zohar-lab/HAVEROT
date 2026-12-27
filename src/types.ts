@@ -121,6 +121,7 @@ export interface RoomDoc {
   status: RoomStatus;
   stationCode: string;
   domain?: string;
+  chatPaused?: boolean;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   lastMessageAt?: Timestamp | null;
@@ -136,6 +137,7 @@ export interface RoomMemberDoc {
   joinedAt?: Timestamp | null;
   lastReadAt?: Timestamp | null;
   e2eePublicKey?: string;
+  handRaised?: boolean;
 }
 
 export type DeliveryMode = 'cloud' | 'lan_p2p';

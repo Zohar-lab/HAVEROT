@@ -223,6 +223,10 @@
           "maxLength": 80,
           "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
         },
+        "chatPaused": {
+          "type": "boolean",
+          "description": "Optional host control flag pausing student messaging while keeping teacher guidance open."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -299,6 +303,10 @@
           "type": "string",
           "maxLength": 600,
           "description": "Public ECDH P-256 JWK JSON string (x, y only; never private d) for per-room E2EE."
+        },
+        "handRaised": {
+          "type": "boolean",
+          "description": "Optional raised-hand indicator toggled by the participant or lowered by the host/teacher."
         }
       },
       "required": ["uid", "displayName", "orgHandle", "domain", "stationLabel", "role", "joinedAt", "lastReadAt"]
