@@ -21,11 +21,11 @@ import {
 } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { DEFAULT_BLOCKED_WORDS, mergeUniqueWords, normalizeWordEntry } from '../lib/moderation';
-import { LIMITS } from '../lib/validation';
+import { LIMITS, REPOSITORY_DOMAINS, REPOSITORY_ROLE_LABELS } from '../lib/validation';
 import {
   addTeacher,
+  approveRoleRequest,
   approveRoom,
-  approveTeacherRequest,
   closeAndWipeRoom,
   deleteModerationAlert,
   deleteTeacherFeedback,
@@ -67,6 +67,7 @@ interface AdminPanelModalProps {
   blockSending: boolean;
   onClose: () => void;
   onOpenRoom: (roomId: string) => void;
+  onOpenRepository?: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -97,6 +98,7 @@ export function AdminPanelModal({
   blockSending,
   onClose,
   onOpenRoom,
+  onOpenRepository,
   onNotify,
 }: AdminPanelModalProps) {
   const isSuperAdmin = me.role === 'super_admin';
@@ -371,10 +373,11 @@ export function AdminPanelModal({
     setBusyId(`req-${req.emailHash}`);
     setPanelError(null);
     try {
-      await approveTeacherRequest(me, req);
-      onNotify(`${req.fullName} אושר/ה ונוסף/ה לרשימת המורים המורשים`);
+      await approveRoleRequest(me, req);
+      const roleLabel = REPOSITORY_ROLE_LABELS[req.requestedRole || 'teacher'];
+      onNotify(`${req.fullName} אושר/ה בתפקיד ${roleLabel}`);
     } catch (err) {
-      setPanelError(err instanceof Error ? err.message : 'לא ניתן היה לאשר את בקשת המורה.');
+      setPanelError(err instanceof Error ? err.message : 'לא ניתן היה לאשר את הבקשה.');
     } finally {
       setBusyId(null);
     }
@@ -1021,24 +1024,37 @@ export function AdminPanelModal({
 
           {tab === 'teachers' && isSuperAdmin && (
             <div className="space-y-5">
-              {/* Pending / Submitted Educator Access Requests */}
+              {/* Pending / Submitted Educator & Repository Role Requests */}
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">
-                    בקשות גישה למורים ({pendingTeacherRequestsCount} ממתינות)
+                    בקשות הצטרפות לצוות ומאגר ({pendingTeacherRequestsCount} ממתינות)
                   </h3>
+                  {onOpenRepository && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenRepository();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 hover:bg-indigo-100 text-xs font-bold cursor-pointer"
+                    >
+                      פתח איזור המאגר וניהול עורכים
+                    </button>
+                  )}
                 </div>
                 {requestsLoading ? (
                   <div className="h-16 bg-slate-100 rounded-xl" />
                 ) : teacherRequests.length === 0 ? (
                   <div className="bg-white border border-slate-200/80 rounded-xl p-5 text-center text-xs text-slate-500">
-                    אין כרגע בקשות גישה ממורים.
+                    אין כרגע בקשות הצטרפות.
                   </div>
                 ) : (
                   <div className="space-y-2.5">
                     {teacherRequests.map((req) => {
                       const isBusy = busyId === `req-${req.emailHash}`;
                       const isPending = req.status === 'pending';
+                      const reqRoleLabel = REPOSITORY_ROLE_LABELS[req.requestedRole || 'teacher'];
                       return (
                         <div
                           key={req.emailHash}
@@ -1050,6 +1066,9 @@ export function AdminPanelModal({
                             <div className="flex items-center gap-2 flex-wrap min-w-0">
                               <span className="text-sm font-bold text-slate-900">
                                 {req.fullName}
+                              </span>
+                              <span className="px-2 py-0.5 text-[11px] font-bold rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200">
+                                {reqRoleLabel}
                               </span>
                               <span
                                 className={`px-2 py-0.5 text-[11px] font-semibold rounded-md ${
@@ -1098,6 +1117,19 @@ export function AdminPanelModal({
                             </div>
                           </div>
 
+                          {req.requestedDomains && req.requestedDomains.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {req.requestedDomains.map((domId) => (
+                                <span
+                                  key={domId}
+                                  className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-medium text-slate-700"
+                                >
+                                  {REPOSITORY_DOMAINS.find((d) => d.id === domId)?.label || domId}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
                           {req.notes && (
                             <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200/70 rounded-lg px-3 py-2 leading-relaxed">
                               {req.notes}
@@ -1118,7 +1150,7 @@ export function AdminPanelModal({
                                   ) : (
                                     <Check className="w-3.5 h-3.5" />
                                   )}
-                                  אשר והוסף למורים
+                                  אשר תפקיד
                                 </button>
                               )}
                               {isPending && (

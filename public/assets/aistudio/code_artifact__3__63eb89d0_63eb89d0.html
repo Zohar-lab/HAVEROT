@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>שיח סמלים — תקשורת חזותית</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-canvas: #f4f7fb;
+      --bg-card: #ffffff;
+      --text-main: #102a43;
+      --text-muted: #486581;
+      --accent: #1d6fd6;
+      --accent-soft: #e6f0ff;
+      --bubble-self: #dbeafe;
+      --bubble-peer: #f1f5f9;
+      --border-soft: #cbd5e1;
+      --success: #15803d;
+      --warn: #b45309;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Heebo", "Noto Sans Hebrew", Arial, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .focus-ring:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .symbol-card {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+    }
+
+    .symbol-card:active {
+      transform: scale(0.96);
+    }
+
+    .family-btn[aria-selected="true"] {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      box-shadow: 0 6px 16px rgba(29, 111, 214, 0.25);
+    }
+
+    .chat-scroll::-webkit-scrollbar,
+    .families-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .chat-scroll::-webkit-scrollbar-thumb,
+    .families-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .dot-pulse {
+      animation: pulseDot 1.8s infinite ease-in-out;
+    }
+
+    @keyframes floatHappy {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-4px) rotate(3deg); }
+    }
+
+    .chat-banner {
+      background: linear-gradient(115deg, #ff6b6b 0%, #feca57 38%, #48dbfb 72%, #5f27cd 100%);
+      background-size: 220% 220%;
+      animation: bannerShift 9s ease infinite;
+    }
+
+    @keyframes bannerShift {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+
+    .float-happy {
+      animation: floatHappy 2.8s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4 lg:p-6">
+  <div id="app" class="max-w-7xl mx-auto space-y-4">
+    <!-- כותרת עליונה וסטטוס חיבור -->
+    <header class="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-14 h-14 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm" aria-hidden="true">
+          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 0 1-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8Z" />
+            <circle cx="8.5" cy="12" r="1" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+            <circle cx="15.5" cy="12" r="1" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">שיח סמלים</h1>
+          <p class="text-sm text-slate-600">תקשורת חזותית לשיחה בין שני מחשבים</p>
+        </div>
+      </div>
+
+      <!-- בקרות חדר וחיבור -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div id="statusBadge" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-sm font-bold bg-amber-50 text-amber-800 border border-amber-200" role="status" aria-live="polite">
+          <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-500 dot-pulse"></span>
+          <span id="statusText">ממתין לחיבור</span>
+        </div>
+
+        <button id="openConnectBtn" type="button" class="focus-ring px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-base shadow-sm transition cursor-pointer">
+          חיבור לחדר / קוד
+        </button>
+
+        <button id="copyInviteBtn" type="button" class="focus-ring px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm sm:text-base border border-slate-300 transition cursor-pointer">
+          העתק קישור
+        </button>
+
+        <button id="speechToggleBtn" type="button" aria-pressed="true" class="focus-ring inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-sm sm:text-base border border-emerald-300 transition cursor-pointer">
+          <span id="speechIcon" aria-hidden="true">🔊</span>
+          <span id="speechLabel">הקראה פעילה</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- הודעת מצב מקומי / הגדרת ענן -->
+    <div id="modeBanner" class="bg-blue-50 border border-blue-200 text-blue-950 rounded-2xl px-4 py-3 text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div id="modeBannerText">
+        <strong>מצב חיבור:</strong> כעת פועל במצב מקומי (ללא הגדרת ענן). ניתן לפתוח את אותו קישור בשני חלונות או להגדיר חיבור ענן לשיחה בין שני מחשבים שונים.
+      </div>
+      <button id="openConfigBtn" type="button" class="focus-ring shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-blue-100 text-blue-800 font-bold border border-blue-300 cursor-pointer">
+        הגדרת ענן
+      </button>
+    </div>
+
+    <!-- פריסה ראשית: צ'אט + ספריית סמלים -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- עמודת צ'אט ובניית משפט -->
+      <section class="lg:col-span-5 bg-white border border-slate-200 rounded-3xl shadow-sm flex flex-col overflow-hidden" aria-label="חלון שיחה">
+        <!-- באנר צבעוני ושמח לצ'אט -->
+        <div class="chat-banner px-4 py-3 text-white flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="float-happy text-2xl sm:text-3xl shrink-0 drop-shadow" aria-hidden="true">💬✨</span>
+            <div class="min-w-0">
+              <div class="text-sm sm:text-base font-black tracking-tight drop-shadow-xs truncate">
+                מדברים בסמלים בכיף!
+              </div>
+              <div class="text-[11px] sm:text-xs font-bold text-white/95 truncate">
+                בוחרים תמונה, שומעים בקול ושולחים לחבר
+              </div>
+            </div>
+          </div>
+          <button
+            id="quickGreetBtn"
+            type="button"
+            class="focus-ring shrink-0 px-3 py-1.5 rounded-2xl bg-white/95 hover:bg-white text-slate-900 font-extrabold text-xs shadow-sm transition cursor-pointer"
+          >
+            👋 שלום!
+          </button>
+        </div>
+
+        <div class="px-4 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0" aria-hidden="true">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+              </svg>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-500">חדר פעיל</div>
+              <div class="flex items-center gap-2">
+                <span id="activeRoomDisplay" class="text-lg font-extrabold text-slate-900 tracking-wide">---</span>
+                <span id="participantsCount" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">משתתף 1</span>
+              </div>
+            </div>
+          </div>
+          <div class="text-left">
+            <div class="text-xs font-bold text-slate-500">השם שלי</div>
+            <div id="myNameDisplay" class="text-sm font-bold text-slate-800">תלמיד/ה</div>
+          </div>
+        </div>
+
+        <!-- רשימת הודעות -->
+        <div id="messagesList" class="chat-scroll p-4 space-y-3 h-[340px] sm:h-[400px] lg:h-[460px] overflow-y-auto bg-slate-50/60" aria-live="polite">
+          <div class="text-center text-slate-500 text-sm py-10">
+            לחצו על סמלים מימין כדי לבנות משפט ולשלוח הודעה.
+          </div>
+        </div>
+
+        <!-- סרגל בניית משפט -->
+        <div class="p-3.5 sm:p-4 border-t border-slate-200 bg-white space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-600">המשפט שלי</span>
+            <button id="speakComposerBtn" type="button" class="focus-ring text-xs font-bold text-blue-700 hover:underline cursor-pointer">
+              🔊 הקרא משפט
+            </button>
+          </div>
+
+          <!-- תצוגת סמלים שנבחרו -->
+          <div id="composerTokens" class="min-h-[68px] p-2.5 rounded-2xl bg-slate-50 border-2 border-dashed border-slate-300 flex flex-wrap items-center gap-2">
+            <span id="composerPlaceholder" class="text-sm text-slate-400 px-1">בחרו סמלים ליצירת משפט...</span>
+          </div>
+
+          <!-- שדה הקלדה חופשית (אופציונלי) -->
+          <div class="flex items-center gap-2">
+            <input
+              id="manualTextInput"
+              type="text"
+              placeholder="אפשר גם להקליד מילה או משפט..."
+              class="focus-ring flex-1 px-3.5 py-2.5 rounded-2xl border border-slate-300 text-base text-slate-900 bg-white"
+              aria-label="הקלדה ידנית של הודעה"
+            />
+          </div>
+
+          <!-- כפתורי פעולה -->
+          <div class="grid grid-cols-3 gap-2">
+            <button id="undoTokenBtn" type="button" class="focus-ring py-3 px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm sm:text-base border border-slate-300 cursor-pointer">
+              ⌫ מחק אחרון
+            </button>
+            <button id="clearComposerBtn" type="button" class="focus-ring py-3 px-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-sm sm:text-base border border-amber-300 cursor-pointer">
+              נקה הכל
+            </button>
+            <button id="sendMessageBtn" type="button" class="focus-ring py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base shadow-sm cursor-pointer">
+              שלח ➤
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- עמודת ספריית הסמלים -->
+      <section class="lg:col-span-7 bg-white border border-slate-200 rounded-3xl shadow-sm p-4 sm:p-5 space-y-4" aria-label="ספריית סמלים">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">משפחות סמלים</h2>
+          <span id="activeFamilyTitle" class="text-sm font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-full">רגשות</span>
+        </div>
+
+        <!-- שורת משפחות: כל קבוצה עם סמל וטקסט מתחת -->
+        <div id="familiesBar" class="families-scroll grid grid-cols-4 sm:grid-cols-8 gap-2" role="tablist" aria-label="קבוצות סמלים"></div>
+
+        <!-- רשת סמלים של המשפחה הנבחרת -->
+        <div id="symbolsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-1" role="region" aria-label="סמלים לבחירה"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- חלונית חיבור לחדר וקוד -->
+  <div id="connectModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] hidden items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="connectModalTitle">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-md w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="connectModalTitle" class="text-xl font-extrabold text-slate-900">חיבור לשיחה בין שני מחשבים</h2>
+        <button id="closeConnectBtn" type="button" class="focus-ring w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer" aria-label="סגור חלון">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label for="nameInput" class="block text-sm font-bold text-slate-700 mb-1">השם שלי</label>
+          <input id="nameInput" type="text" maxlength="24" placeholder="למשל: דני / נועה" class="focus-ring w-full px-4 py-2.5 rounded-2xl border border-slate-300 text-base" />
+        </div>
+
+        <div>
+          <label for="roomInput" class="block text-sm font-bold text-slate-700 mb-1">קוד חדר (לשיתוף עם המחשב השני)</label>
+          <div class="flex gap-2">
+            <input id="roomInput" type="text" maxlength="16" placeholder="למשל: כיתה-א-12" class="focus-ring flex-1 px-4 py-2.5 rounded-2xl border border-slate-300 text-base font-bold" />
+            <button id="generateRoomBtn" type="button" class="focus-ring px-3.5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold border border-slate-300 cursor-pointer">
+              קוד חדש
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <button id="createRoomBtn" type="button" class="focus-ring py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold cursor-pointer">
+          צור חדר
+        </button>
+        <button id="joinRoomBtn" type="button" class="focus-ring py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer">
+          הצטרף
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-500 leading-relaxed">
+        כדי ששני מחשבים שונים יתחברו לאותו חדר בזמן אמת, יש להזין את אותו קוד חדר בשני המחשבים (במצב ענן מוגדר).
+      </p>
+    </div>
+  </div>
+
+  <!-- חלונית הגדרת חיבור ענן (Firebase) -->
+  <div id="configModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] hidden items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-lg w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 id="configModalTitle" class="text-xl font-extrabold text-slate-900">הגדרת חיבור ענן (Firebase)</h2>
+        <button id="closeConfigBtn" type="button" class="focus-ring w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer" aria-label="סגור חלון">✕</button>
+      </div>
+
+      <p class="text-sm text-slate-600 leading-relaxed">
+        הדביקו כאן אובייקט JSON של הגדרות Firebase (עם Realtime Database או Firestore פעיל) כדי לאפשר שיחה חיה בין שני מחשבים שונים.
+      </p>
+
+      <textarea id="firebaseConfigInput" rows="7" dir="ltr" placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"...","projectId":"...","appId":"..."}' class="focus-ring w-full p-3 rounded-2xl border border-slate-300 font-mono text-xs"></textarea>
+
+      <div id="configFeedback" class="text-sm font-bold hidden"></div>
+
+      <div class="flex flex-wrap gap-2 justify-end">
+        <button id="clearConfigBtn" type="button" class="focus-ring px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer">
+          חזור למצב מקומי
+        </button>
+        <button id="saveConfigBtn" type="button" class="focus-ring px-5 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold cursor-pointer">
+          שמור והתחבר לענן
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- הודעת משוב צפה (ללא alert) -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-lg text-sm font-bold opacity-0 pointer-events-none transition-opacity z-50" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    /**
+     * נתוני משפחות הסמלים (כל משפחה עם סמל SVG וטקסט מתאר מתחת)
+     */
+    const SYMBOL_FAMILIES = [
+      {
+        id: 'feelings',
+        label: 'רגשות',
+        color: 'bg-rose-50 border-rose-200 text-rose-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg>`,
+        symbols: [
+          { word: 'שמח', emoji: '😊' },
+          { word: 'עצוב', emoji: '😢' },
+          { word: 'כועס', emoji: '😠' },
+          { word: 'עייף', emoji: '🥱' },
+          { word: 'מפחד', emoji: '😨' },
+          { word: 'מתרגש', emoji: '🤩' },
+          { word: 'מבולבל', emoji: '😕' },
+          { word: 'רגוע', emoji: '😌' }
+        ]
+      },
+      {
+        id: 'needs',
+        label: 'צרכים',
+        color: 'bg-sky-50 border-sky-200 text-sky-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s-7-4.5-7-11a4.5 4.5 0 0 1 7-3.7A4.5 4.5 0 0 1 19 10c0 6.5-7 11-7 11z"/></svg>`,
+        symbols: [
+          { word: 'עזרה', emoji: '🙋' },
+          { word: 'הפסקה', emoji: '⏸️' },
+          { word: 'שירותים', emoji: '🚻' },
+          { word: 'מים', emoji: '💧' },
+          { word: 'אוכל', emoji: '🍎' },
+          { word: 'שקט', emoji: '🤫' },
+          { word: 'חיבוק', emoji: '🤗' },
+          { word: 'די', emoji: '✋' }
+        ]
+      },
+      {
+        id: 'actions',
+        label: 'פעולות',
+        color: 'bg-amber-50 border-amber-200 text-amber-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>`,
+        symbols: [
+          { word: 'רוצה', emoji: '👉' },
+          { word: 'לא רוצה', emoji: '🙅' },
+          { word: 'לשחק', emoji: '🎲' },
+          { word: 'לקרוא', emoji: '📖' },
+          { word: 'לכתוב', emoji: '✏️' },
+          { word: 'לשמוע', emoji: '👂' },
+          { word: 'ללכת', emoji: '🚶' },
+          { word: 'לסיים', emoji: '✅' }
+        ]
+      },
+      {
+        id: 'school',
+        label: 'בית ספר',
+        color: 'bg-indigo-50 border-indigo-200 text-indigo-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 10l9-6 9 6-9 6-9-6z"/><path d="M7 12v6c0 1.5 2.2 3 5 3s5-1.5 5-3v-6"/></svg>`,
+        symbols: [
+          { word: 'מורה', emoji: '👩‍🏫' },
+          { word: 'כיתה', emoji: '🏫' },
+          { word: 'מחברת', emoji: '📓' },
+          { word: 'עיפרון', emoji: '✏️' },
+          { word: 'מחשב', emoji: '💻' },
+          { word: 'משימה', emoji: '📝' },
+          { word: 'קשה לי', emoji: '😓' },
+          { word: 'הבנתי', emoji: '💡' }
+        ]
+      },
+      {
+        id: 'questions',
+        label: 'שאלות',
+        color: 'bg-purple-50 border-purple-200 text-purple-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4"/><circle cx="12" cy="17" r="1" fill="currentColor"/></svg>`,
+        symbols: [
+          { word: 'מה', emoji: '❓' },
+          { word: 'מי', emoji: '👤' },
+          { word: 'איפה', emoji: '📍' },
+          { word: 'מתי', emoji: '⏰' },
+          { word: 'למה', emoji: '🤔' },
+          { word: 'אפשר', emoji: '🙏' },
+          { word: 'כן', emoji: '👍' },
+          { word: 'לא', emoji: '👎' }
+        ]
+      },
+      {
+        id: 'connectors',
+        label: 'מילים מחברות',
+        color: 'bg-teal-50 border-teal-200 text-teal-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+        symbols: [
+          { word: 'אני', emoji: '🙋‍♂️' },
+          { word: 'אתה', emoji: '🫵' },
+          { word: 'את', emoji: '🫵' },
+          { word: 'וגם', emoji: '➕' },
+          { word: 'אבל', emoji: '🔀' },
+          { word: 'עכשיו', emoji: '⚡' },
+          { word: 'אחר כך', emoji: '⏭️' },
+          { word: 'עוד', emoji: '🔁' }
+        ]
+      },
+      {
+        id: 'food',
+        label: 'אוכל ושתייה',
+        color: 'bg-orange-50 border-orange-200 text-orange-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><path d="M6 1v3M10 1v3M14 1v3"/></svg>`,
+        symbols: [
+          { word: 'כריך', emoji: '🥪' },
+          { word: 'פרי', emoji: '🍌' },
+          { word: 'חטיף', emoji: '🥨' },
+          { word: 'חלב', emoji: '🥛' },
+          { word: 'מיץ', emoji: '🧃' },
+          { word: 'רעב', emoji: '🍽️' },
+          { word: 'צמא', emoji: '🥤' },
+          { word: 'טעים', emoji: '😋' }
+        ]
+      },
+      {
+        id: 'people',
+        label: 'אנשים',
+        color: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+        iconSvg: `<svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+        symbols: [
+          { word: 'חבר', emoji: '🤝' },
+          { word: 'חברה', emoji: '👯‍♀️' },
+          { word: 'אמא', emoji: '👩' },
+          { word: 'אבא', emoji: '👨' },
+          { word: 'יועצת', emoji: '💬' },
+          { word: 'סייעת', emoji: '🩺' },
+          { word: 'שלום', emoji: '👋' },
+          { word: 'תודה', emoji: '💖' }
+        ]
+      }
+    ];
+
+    // מפת חיפוש מהירה של מילה -> אימוג'י
+    const WORD_TO_EMOJI = new Map();
+    for (const fam of SYMBOL_FAMILIES) {
+      for (const sym of fam.symbols) {
+        WORD_TO_EMOJI.set(sym.word, sym.emoji);
+      }
+    }
+
+    // מצב האפליקציה
+    const state = {
+      clientId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2),
+      userName: 'תלמיד/ה',
+      roomId: getInitialRoomId(),
+      activeFamilyId: SYMBOL_FAMILIES[0].id,
+      composerTokens: [], // { word, emoji }
+      messages: [],
+      speechEnabled: true,
+      cloudMode: false,
+      connectionStatus: 'local', // 'connected' | 'waiting' | 'local'
+      unsubscribeCloud: null,
+      broadcastChannel: null
+    };
+
+    function getInitialRoomId() {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('room') || '').trim();
+      if (fromUrl) return sanitizeRoomId(fromUrl);
+      return 'כיתה-א-1';
+    }
+
+    function sanitizeRoomId(raw) {
+      return raw.replace(/[^\u0590-\u05FFa-zA-Z0-9_-]/g, '-').slice(0, 20) || 'כיתה-א-1';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    // הקראה בעברית באמצעות Web Speech API
+    function speakHebrew(text) {
+      if (!state.speechEnabled || !text || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'he-IL';
+        utter.rate = 0.95;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        // התעלמות שקטה אם הדפדפן חוסם הקראה
+      }
+    }
+
+    function updateStatusUI() {
+      const badge = document.getElementById('statusBadge');
+      const dot = document.getElementById('statusDot');
+      const text = document.getElementById('statusText');
+      const banner = document.getElementById('modeBannerText');
+
+      if (state.connectionStatus === 'connected') {
+        badge.className = 'inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-sm font-bold bg-emerald-50 text-emerald-800 border border-emerald-200';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-600';
+        text.textContent = 'מחובר לענן';
+        banner.innerHTML = '<strong>מצב ענן פעיל:</strong> השיחה מסונכרנת בזמן אמת בין שני מחשבים שונים.';
+      } else if (state.connectionStatus === 'waiting') {
+        badge.className = 'inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-sm font-bold bg-amber-50 text-amber-800 border border-amber-200';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 dot-pulse';
+        text.textContent = 'ממתין לחיבור';
+        banner.innerHTML = '<strong>מתחבר לענן:</strong> בודק חיבור לחדר ב-Firebase...';
+      } else {
+        badge.className = 'inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-sm font-bold bg-blue-50 text-blue-800 border border-blue-200';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-blue-600';
+        text.textContent = 'מצב מקומי';
+        banner.innerHTML = '<strong>מצב חיבור:</strong> כעת פועל במצב מקומי (סנכרון בין כרטיסיות באותו מחשב). להגדרת שיחה בין שני מחשבים שונים לחצו על <strong>הגדרת ענן</strong>.';
+      }
+
+      document.getElementById('activeRoomDisplay').textContent = state.roomId;
+      document.getElementById('myNameDisplay').textContent = state.userName;
+    }
+
+    // רינדור משפחות הסמלים (כל משפחה עם סמל וטקסט מתחת)
+    function renderFamilies() {
+      const bar = document.getElementById('familiesBar');
+      bar.innerHTML = '';
+
+      for (const fam of SYMBOL_FAMILIES) {
+        const selected = fam.id === state.activeFamilyId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.role = 'tab';
+        btn.ariaSelected = String(selected);
+        btn.className = 'family-btn focus-ring flex flex-col items-center justify-center gap-1 p-2.5 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 cursor-pointer min-h-[78px]';
+        btn.innerHTML = `
+          <span class="shrink-0" aria-hidden="true">${fam.iconSvg}</span>
+          <span class="text-[11px] sm:text-xs font-extrabold leading-tight text-center">${fam.label}</span>
+        `;
+        btn.addEventListener('click', () => {
+          state.activeFamilyId = fam.id;
+          renderFamilies();
+          renderSymbols();
+          speakHebrew(fam.label);
+        });
+        bar.appendChild(btn);
+      }
+    }
+
+    // רינדור הסמלים של המשפחה הנבחרת
+    function renderSymbols() {
+      const fam = SYMBOL_FAMILIES.find(f => f.id === state.activeFamilyId) || SYMBOL_FAMILIES[0];
+      document.getElementById('activeFamilyTitle').textContent = fam.label;
+
+      const grid = document.getElementById('symbolsGrid');
+      grid.innerHTML = '';
+
+      for (const sym of fam.symbols) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `symbol-card focus-ring ${fam.color} border-2 rounded-3xl p-3.5 flex flex-col items-center justify-center gap-2 min-h-[118px] cursor-pointer shadow-xs hover:shadow-md`;
+        card.innerHTML = `
+          <span class="text-4xl sm:text-5xl leading-none" aria-hidden="true">${sym.emoji}</span>
+          <span class="text-base sm:text-lg font-extrabold tracking-tight">${sym.word}</span>
+        `;
+        card.addEventListener('click', () => {
+          state.composerTokens.push({ word: sym.word, emoji: sym.emoji });
+          renderComposer();
+          speakHebrew(sym.word);
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    // רינדור סרגל בניית המשפט
+    function renderComposer() {
+      const box = document.getElementById('composerTokens');
+      box.innerHTML = '';
+
+      if (state.composerTokens.length === 0) {
+        const ph = document.createElement('span');
+        ph.id = 'composerPlaceholder';
+        ph.className = 'text-sm text-slate-400 px-1';
+        ph.textContent = 'בחרו סמלים ליצירת משפט...';
+        box.appendChild(ph);
+        return;
+      }
+
+      state.composerTokens.forEach((tok, idx) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'focus-ring inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white border border-blue-300 text-slate-900 font-extrabold text-sm shadow-xs hover:bg-rose-50 hover:border-rose-300 cursor-pointer';
+        chip.title = 'לחץ להסרת המילה';
+        chip.innerHTML = `<span class="text-lg" aria-hidden="true">${tok.emoji}</span><span>${tok.word}</span><span class="text-xs text-slate-400">✕</span>`;
+        chip.addEventListener('click', () => {
+          state.composerTokens.splice(idx, 1);
+          renderComposer();
+        });
+        box.appendChild(chip);
+      });
+    }
+
+    // רינדור הודעות הצ'אט
+    function renderMessages() {
+      const list = document.getElementById('messagesList');
+      list.innerHTML = '';
+
+      if (state.messages.length === 0) {
+        list.innerHTML = '<div class="text-center text-slate-500 text-sm py-10">אין עדיין הודעות בחדר הזה. שלחו סמל ראשון!</div>';
+        return;
+      }
+
+      const uniqueSenders = new Set(state.messages.map(m => m.senderId));
+      document.getElementById('participantsCount').textContent =
+        uniqueSenders.size > 1 ? `${uniqueSenders.size} משתתפים` : 'משתתף 1';
+
+      for (const msg of state.messages) {
+        const isSelf = msg.senderId === state.clientId;
+        const wrap = document.createElement('div');
+        wrap.className = `flex flex-col ${isSelf ? 'items-start' : 'items-end'}`;
+
+        const bubble = document.createElement('div');
+        bubble.className = `max-w-[88%] rounded-3xl px-4 py-3 border ${
+          isSelf
+            ? 'bg-blue-50 border-blue-200 text-slate-900'
+            : 'bg-white border-slate-200 text-slate-900 shadow-xs'
+        }`;
+
+        const meta = document.createElement('div');
+        meta.className = 'flex items-center justify-between gap-3 mb-1.5 text-xs font-bold text-slate-500';
+        const timeStr = msg.createdAt
+          ? new Date(msg.createdAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        meta.innerHTML = `<span>${escapeHtml(msg.senderName || 'משתתף')}</span><span>${timeStr}</span>`;
+        bubble.appendChild(meta);
+
+        const tokens = Array.isArray(msg.tokens) && msg.tokens.length > 0
+          ? msg.tokens
+          : (msg.text || '').split(/\s+/).filter(Boolean).map(w => ({
+              word: w,
+              emoji: WORD_TO_EMOJI.get(w) || '💬'
+            }));
+
+        const tokensRow = document.createElement('div');
+        tokensRow.className = 'flex flex-wrap gap-1.5 mb-2';
+        for (const t of tokens) {
+          const pill = document.createElement('span');
+          pill.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/90 border border-slate-200 text-sm font-extrabold';
+          pill.innerHTML = `<span class="text-xl" aria-hidden="true">${escapeHtml(t.emoji || '💬')}</span><span>${escapeHtml(t.word)}</span>`;
+          tokensRow.appendChild(pill);
+        }
+        bubble.appendChild(tokensRow);
+
+        const footer = document.createElement('div');
+        footer.className = 'flex items-center justify-between gap-2';
+        const plain = document.createElement('span');
+        plain.className = 'text-sm font-bold text-slate-800';
+        plain.textContent = msg.text || tokens.map(t => t.word).join(' ');
+
+        const speakBtn = document.createElement('button');
+        speakBtn.type = 'button';
+        speakBtn.className = 'focus-ring px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-blue-100 text-slate-700 text-xs font-bold cursor-pointer';
+        speakBtn.textContent = '🔊 הקרא';
+        speakBtn.addEventListener('click', () => speakHebrew(plain.textContent));
+
+        footer.appendChild(plain);
+        footer.appendChild(speakBtn);
+        bubble.appendChild(footer);
+
+        wrap.appendChild(bubble);
+        list.appendChild(wrap);
+      }
+
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // שליחת הודעה
+    async function sendMessage() {
+      const manualInput = document.getElementById('manualTextInput');
+      const manualText = manualInput.value.trim();
+
+      let tokens = [...state.composerTokens];
+      if (manualText) {
+        const extraWords = manualText.split(/\s+/).filter(Boolean).map(w => ({
+          word: w,
+          emoji: WORD_TO_EMOJI.get(w) || '💬'
+        }));
+        tokens = tokens.concat(extraWords);
+      }
+
+      if (tokens.length === 0) {
+        showToast('בחרו סמל או הקלידו מילה לפני השליחה');
+        return;
+      }
+
+      const text = tokens.map(t => t.word).join(' ');
+      const message = {
+        id: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 7),
+        senderId: state.clientId,
+        senderName: state.userName,
+        text,
+        tokens,
+        createdAt: Date.now()
+      };
+
+      state.composerTokens = [];
+      manualInput.value = '';
+      renderComposer();
+      speakHebrew(text);
+
+      if (state.cloudWrite) {
+        try {
+          await state.cloudWrite(message);
+          return;
+        } catch (err) {
+          showToast('שגיאה בשליחה לענן, נשמר מקומית');
+        }
+      }
+
+      upsertMessage(message);
+      if (state.broadcastChannel) {
+        state.broadcastChannel.postMessage({ type: 'msg', roomId: state.roomId, message });
+      }
+    }
+
+    function upsertMessage(msg) {
+      if (!msg || !msg.id) return;
+      const exists = state.messages.some(m => m.id === msg.id);
+      if (!exists) {
+        state.messages.push(msg);
+        state.messages.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        renderMessages();
+      }
+    }
+
+    // סנכרון מקומי בין כרטיסיות באותו מחשב (BroadcastChannel)
+    function setupBroadcastChannel() {
+      if (state.broadcastChannel) {
+        state.broadcastChannel.close();
+      }
+      if ('BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('aac-hebrew-room-' + state.roomId);
+        bc.onmessage = (ev) => {
+          const data = ev.data;
+          if (data && data.type === 'msg' && data.roomId === state.roomId) {
+            upsertMessage(data.message);
+          }
+        };
+        state.broadcastChannel = bc;
+      }
+    }
+
+    // חיבור ל-Firebase Realtime Database (אם הוגדר)
+    async function connectRoom(roomId) {
+      state.roomId = sanitizeRoomId(roomId);
+      state.messages = [];
+      renderMessages();
+
+      // עדכון פרמטר room בכתובת לשיתוף קל (בטוח עבור blob: / sandboxed iframes)
+      try {
+        if (window.location.protocol !== 'blob:' && window.location.protocol !== 'file:') {
+          const url = new URL(window.location.href);
+          url.searchParams.set('room', state.roomId);
+          window.history.replaceState({}, '', url.toString());
+        }
+      } catch {
+        // התעלמות בסביבות תצוגה מקדימה המגבילות שינוי כתובת
+      }
+
+      if (typeof state.unsubscribeCloud === 'function') {
+        state.unsubscribeCloud();
+        state.unsubscribeCloud = null;
+      }
+      state.cloudWrite = null;
+
+      setupBroadcastChannel();
+
+      const savedConfig = getSavedFirebaseConfig();
+      if (!savedConfig || !savedConfig.databaseURL) {
+        state.connectionStatus = 'local';
+        updateStatusUI();
+        return;
+      }
+
+      state.connectionStatus = 'waiting';
+      updateStatusUI();
+
+      try {
+        const { initializeApp, getApps } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
+        const { getDatabase, ref, push, set, onChildAdded } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js');
+
+        const appName = 'aac-hebrew-app';
+        const existing = getApps().find(a => a.name === appName);
+        const app = existing || initializeApp(savedConfig, appName);
+        const db = getDatabase(app);
+        const roomRef = ref(db, `aac_rooms/${state.roomId}/messages`);
+
+        state.connectionStatus = 'connected';
+        updateStatusUI();
+
+        const unsub = onChildAdded(roomRef, (snap) => {
+          const val = snap.val();
+          if (val) {
+            upsertMessage({ id: snap.key, ...val });
+          }
+        }, () => {
+          state.connectionStatus = 'local';
+          updateStatusUI();
+          showToast('לא ניתן להתחבר לחדר בענן');
+        });
+
+        state.unsubscribeCloud = unsub;
+        state.cloudWrite = async (msg) => {
+          const newRef = push(roomRef);
+          await set(newRef, msg);
+        };
+      } catch (err) {
+        state.connectionStatus = 'local';
+        updateStatusUI();
+        showToast('שגיאה בהפעלת Firebase');
+      }
+    }
+
+    function getSavedFirebaseConfig() {
+      // תמיכה בהגדרה מראש (למשל בעת פריסה ב-Hosting או סביבה מנוהלת)
+      if (typeof window !== 'undefined' && window.__FIREBASE_CONFIG__ && typeof window.__FIREBASE_CONFIG__ === 'object') {
+        return window.__FIREBASE_CONFIG__;
+      }
+      try {
+        const raw = window.name && window.name.startsWith('AAC_FB_CONFIG:')
+          ? window.name.slice('AAC_FB_CONFIG:'.length)
+          : '';
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    }
+
+    function saveFirebaseConfig(obj) {
+      window.name = 'AAC_FB_CONFIG:' + JSON.stringify(obj);
+    }
+
+    function clearFirebaseConfig() {
+      if (window.name && window.name.startsWith('AAC_FB_CONFIG:')) {
+        window.name = '';
+      }
+    }
+
+    // חיבור אירועי ממשק
+    function bindEvents() {
+      document.getElementById('sendMessageBtn').addEventListener('click', sendMessage);
+      document.getElementById('manualTextInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      document.getElementById('undoTokenBtn').addEventListener('click', () => {
+        state.composerTokens.pop();
+        renderComposer();
+      });
+
+      document.getElementById('clearComposerBtn').addEventListener('click', () => {
+        state.composerTokens = [];
+        document.getElementById('manualTextInput').value = '';
+        renderComposer();
+      });
+
+      document.getElementById('speakComposerBtn').addEventListener('click', () => {
+        const manual = document.getElementById('manualTextInput').value.trim();
+        const phrase = state.composerTokens.map(t => t.word).concat(manual ? [manual] : []).join(' ');
+        if (!phrase) {
+          showToast('אין משפט להקראה');
+          return;
+        }
+        const prev = state.speechEnabled;
+        state.speechEnabled = true;
+        speakHebrew(phrase);
+        state.speechEnabled = prev;
+      });
+
+      const speechBtn = document.getElementById('speechToggleBtn');
+      speechBtn.addEventListener('click', () => {
+        state.speechEnabled = !state.speechEnabled;
+        speechBtn.setAttribute('aria-pressed', String(state.speechEnabled));
+        document.getElementById('speechIcon').textContent = state.speechEnabled ? '🔊' : '🔇';
+        document.getElementById('speechLabel').textContent = state.speechEnabled ? 'הקראה פעילה' : 'הקראה כבויה';
+        showToast(state.speechEnabled ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כובתה');
+      });
+
+      document.getElementById('copyInviteBtn').addEventListener('click', async () => {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', state.roomId);
+        try {
+          await navigator.clipboard.writeText(url.toString());
+          showToast('קישור החדר הועתק!');
+        } catch {
+          showToast('קוד החדר: ' + state.roomId);
+        }
+      });
+
+      // חלונית חיבור לחדר
+      const connectModal = document.getElementById('connectModal');
+      document.getElementById('openConnectBtn').addEventListener('click', () => {
+        document.getElementById('nameInput').value = state.userName;
+        document.getElementById('roomInput').value = state.roomId;
+        connectModal.classList.remove('hidden');
+        connectModal.classList.add('flex');
+      });
+      document.getElementById('closeConnectBtn').addEventListener('click', () => {
+        connectModal.classList.add('hidden');
+        connectModal.classList.remove('flex');
+      });
+      document.getElementById('generateRoomBtn').addEventListener('click', () => {
+        const code = 'חדר-' + Math.floor(1000 + Math.random() * 9000);
+        document.getElementById('roomInput').value = code;
+      });
+      const applyRoom = async () => {
+        const nm = document.getElementById('nameInput').value.trim();
+        const rm = document.getElementById('roomInput').value.trim();
+        if (nm) state.userName = nm;
+        connectModal.classList.add('hidden');
+        connectModal.classList.remove('flex');
+        await connectRoom(rm || state.roomId);
+        showToast('התחברת לחדר ' + state.roomId);
+      };
+      document.getElementById('createRoomBtn').addEventListener('click', applyRoom);
+      document.getElementById('joinRoomBtn').addEventListener('click', applyRoom);
+
+      // חלונית הגדרת ענן
+      const configModal = document.getElementById('configModal');
+      const feedback = document.getElementById('configFeedback');
+      document.getElementById('openConfigBtn').addEventListener('click', () => {
+        const existing = getSavedFirebaseConfig();
+        document.getElementById('firebaseConfigInput').value = existing ? JSON.stringify(existing, null, 2) : '';
+        feedback.classList.add('hidden');
+        configModal.classList.remove('hidden');
+        configModal.classList.add('flex');
+      });
+      document.getElementById('closeConfigBtn').addEventListener('click', () => {
+        configModal.classList.add('hidden');
+        configModal.classList.remove('flex');
+      });
+      document.getElementById('saveConfigBtn').addEventListener('click', async () => {
+        const raw = document.getElementById('firebaseConfigInput').value.trim();
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed.apiKey || !parsed.databaseURL) {
+            throw new Error('חסר apiKey או databaseURL');
+          }
+          saveFirebaseConfig(parsed);
+          configModal.classList.add('hidden');
+          configModal.classList.remove('flex');
+          await connectRoom(state.roomId);
+          showToast('הגדרות הענן נשמרו');
+        } catch (err) {
+          feedback.textContent = 'JSON לא תקין: יש לכלול apiKey ו-databaseURL.';
+          feedback.className = 'text-sm font-bold text-rose-700';
+        }
+      });
+      document.getElementById('clearConfigBtn').addEventListener('click', async () => {
+        clearFirebaseConfig();
+        configModal.classList.add('hidden');
+        configModal.classList.remove('flex');
+        await connectRoom(state.roomId);
+        showToast('חזרת למצב מקומי');
+      });
+
+      // כפתור ברכה מהירה מהבאנר השמח
+      document.getElementById('quickGreetBtn').addEventListener('click', () => {
+        state.composerTokens.push({ word: 'שלום', emoji: '👋' });
+        renderComposer();
+        speakHebrew('שלום');
+        showToast('הוספתי "שלום" למשפט');
+      });
+    }
+
+    // אתחול ראשוני
+    renderFamilies();
+    renderSymbols();
+    renderComposer();
+    renderMessages();
+    bindEvents();
+    connectRoom(state.roomId);
+  </script>
+</body>
+</html>

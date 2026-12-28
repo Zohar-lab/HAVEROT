@@ -1,0 +1,15 @@
+category,feature,description,input_viewport,priority
+motor_touch,Hold Dwell,הפעלת תא רק לאחר החזקה מוגדרת לסינון רעידות או טונוס,touch,critical
+motor_touch,Release-to-Commit,גרירה לבחירה והפעלה בעת הרמת האצבע מהמסך,touch,critical
+motor_keyboard,Debounce,חסימת הקשות חוזרות לא רצוניות לתא ולמערכת הגלובלית,touch/keyboard/switch,high
+motor_touch,Hit Target & Gap,הגדלת שטח תא וריווח קבוע למניעת לחיצות סמוכות,touch,critical
+literacy_dyslexia,Tri-Modal Feedback,סנכרון סמל וטקסט עם הקראה מיידית של אות הברה או משפט,touch/keyboard/pointer,critical
+literacy_dyslexia,Hebrew Typography & Nikud,גופן Sans-serif נקי ניקוד מלא עם מתג הסרה ומרווחי אותיות,all,critical
+literacy_dyslexia,Phonetic Word Prediction,השלמה סובלנית לשגיאות כתיב והשמעת הצעה לפני אישור,keyboard/touch,high
+motor_keyboard,Keyboard Focus Navigation,ניווט ב-Tab/חצים הפעלה ב-Enter/Space וטבעת פוקוס ברורה,keyboard/switch,high
+attention_regulation,Spatial Masking,הסתרת תאים מיותרים תוך שמירה על מיקום קבוע,all,critical
+attention_regulation,Distraction-Free Mode,הסתרת תפריטים התראות ואנימציות מסיחות דעת,all,high
+layout_responsiveness,Responsive Breakpoints,פריסה אדפטיבית מדורגת מטלפון ועד מסך שולחני,320px-1440px+,critical
+complementary_schedule,Visual Schedule,לוח סדר יום ויזואלי ותחילה-אחר כך עם סימון השלמה,touch/desktop,high
+complementary_behavior,Break & Regulation Bar,כפתור קבוע לבקשת הפסקה עומס חושי וויסות נשימה,touch/mobile,high
+complementary_social,Social Scripts,תסריטים חברתיים משפטי פתיחה והומור או דעה,touch/keyboard,medium

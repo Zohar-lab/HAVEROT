@@ -59,7 +59,40 @@ export const LIMITS = {
   INCIDENT_REASON_MAX: 240,
   SOURCE_GROUP_MAX: 80,
   CLIENT_INFO_MAX: 120,
+  CONTRIB_TITLE_MAX: 60,
+  CONTRIB_NIQQUD_MAX: 80,
+  CONTRIB_NOTES_MAX: 240,
+  REPOSITORY_DOMAINS_MAX: 10,
 } as const;
+
+export interface RepositoryDomainMeta {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export const REPOSITORY_DOMAINS: RepositoryDomainMeta[] = [
+  { id: 'feelings', label: 'רגשות ותחושות', description: 'ביטוי רגשי, מצב רוח ותחושות' },
+  { id: 'classroom', label: 'כיתה ולמידה', description: 'שיעורים, הוראות, שאלות ועבודת צוות' },
+  { id: 'recess', label: 'הפסקה וחצר', description: 'משחק, חברים, תורות ושתייה' },
+  { id: 'regulation', label: 'ויסות והרגעה', description: 'הפסקות, שקט, נשימה ומד אנרגיה' },
+  { id: 'daily_life', label: 'בית ויומיום', description: 'שגרה, הסעות, ציוד ואוכל' },
+  { id: 'social_scripts', label: 'תסריטים חברתיים', description: 'פנייה לחברים, תיקון אי-הבנה והומור' },
+];
+
+export const REPOSITORY_DOMAIN_IDS = REPOSITORY_DOMAINS.map((d) => d.id);
+
+export const REPOSITORY_ROLE_LABELS: Record<
+  'super_admin' | 'teacher' | 'editor' | 'domain_editor' | 'recommender' | 'student',
+  string
+> = {
+  super_admin: 'מנהל על',
+  teacher: 'מורה / צוות חינוכי',
+  editor: 'עורך מאגר ראשי',
+  domain_editor: 'עורך מנהל תחום',
+  recommender: 'ממליץ תוכן',
+  student: 'תלמיד / משתמש',
+};
 
 // Anti-flood & classroom capacity limits (30 students max)
 export const ANTI_FLOOD_LIMITS = {

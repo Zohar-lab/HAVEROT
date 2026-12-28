@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
-import { BookTemplate, Volume2, X } from 'lucide-react';
+import { BookTemplate, Compass, MessageCircleHeart, Volume2, X } from 'lucide-react';
 import { LESSON_TEMPLATE_TOPICS } from '../data/lessonTemplates';
+import { SOCIAL_AND_CONTEXT_CATEGORIES } from '../data/socialAndScheduleDefaults';
+
+export interface ExtraTemplatePhrase {
+  id: string;
+  text: string;
+  niqqudText: string;
+  emoji: string;
+  kind: 'social_script' | 'context_board';
+}
 
 interface LessonTemplatesModalProps {
   open: boolean;
@@ -8,7 +17,10 @@ interface LessonTemplatesModalProps {
   onClose: () => void;
   onSelectPhrase: (phrase: string, emoji: string) => void;
   onSpeakPhrase: (phrase: string) => void;
+  extraPhrases?: ExtraTemplatePhrase[];
 }
+
+type ModalSection = 'lessons' | 'social_script' | 'context_board';
 
 export function LessonTemplatesModal({
   open,
@@ -16,8 +28,16 @@ export function LessonTemplatesModal({
   onClose,
   onSelectPhrase,
   onSpeakPhrase,
+  extraPhrases = [],
 }: LessonTemplatesModalProps) {
+  const [section, setSection] = useState<ModalSection>('lessons');
   const [activeTopicId, setActiveTopicId] = useState(LESSON_TEMPLATE_TOPICS[0].id);
+  const [activeSocialId, setActiveSocialId] = useState(
+    SOCIAL_AND_CONTEXT_CATEGORIES.find((c) => c.kind === 'social_script')?.id || '',
+  );
+  const [activeContextId, setActiveContextId] = useState(
+    SOCIAL_AND_CONTEXT_CATEGORIES.find((c) => c.kind === 'context_board')?.id || '',
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -32,6 +52,24 @@ export function LessonTemplatesModal({
 
   const activeTopic =
     LESSON_TEMPLATE_TOPICS.find((t) => t.id === activeTopicId) || LESSON_TEMPLATE_TOPICS[0];
+
+  const socialCategories = SOCIAL_AND_CONTEXT_CATEGORIES.filter((c) => c.kind === 'social_script');
+  const contextCategories = SOCIAL_AND_CONTEXT_CATEGORIES.filter((c) => c.kind === 'context_board');
+
+  const activeSocial =
+    socialCategories.find((c) => c.id === activeSocialId) || socialCategories[0];
+  const activeContext =
+    contextCategories.find((c) => c.id === activeContextId) || contextCategories[0];
+
+  const repoSocialExtras = extraPhrases.filter((p) => p.kind === 'social_script');
+  const repoContextExtras = extraPhrases.filter((p) => p.kind === 'context_board');
+
+  const displayedPhrases =
+    section === 'lessons'
+      ? activeTopic.phrases
+      : section === 'social_script'
+        ? [...(activeSocial?.phrases || []), ...repoSocialExtras]
+        : [...(activeContext?.phrases || []), ...repoContextExtras];
 
   return (
     <div
@@ -53,7 +91,7 @@ export function LessonTemplatesModal({
             </span>
             <div>
               <h3 id="lesson-templates-title" className="text-base font-bold text-slate-900">
-                {useNiqqud ? 'תַּבְנִיּוֹת מִשְׁפָּטִים לַשִּׁעוּר' : 'תבניות משפטים לפי נושא שיעור'}
+                {useNiqqud ? 'תַּבְנִיּוֹת, תַּסְרִיטִים וְלוּחוֹת הֶקְשֵׁר' : 'תבניות שיעור, תסריטים ולוחות הקשר'}
               </h3>
               <p className="text-xs text-slate-500">
                 {useNiqqud
@@ -72,29 +110,111 @@ export function LessonTemplatesModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 overflow-y-auto workspace-scroll">
-          <div className="flex flex-wrap gap-1.5">
-            {LESSON_TEMPLATE_TOPICS.map((topic) => {
-              const selected = topic.id === activeTopic.id;
-              return (
-                <button
-                  key={topic.id}
-                  type="button"
-                  onClick={() => setActiveTopicId(topic.id)}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-                    selected
-                      ? `${topic.accentClass} shadow-xs`
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  {useNiqqud ? topic.niqqudLabel : topic.label}
-                </button>
-              );
-            })}
+        {/* Section Switcher */}
+        <div className="px-5 pt-3 pb-1 border-b border-slate-100 bg-slate-50/70 shrink-0">
+          <div className="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setSection('lessons')}
+              className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                section === 'lessons' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              <BookTemplate className="w-3.5 h-3.5" />
+              <span>{useNiqqud ? 'לַשִּׁעוּר' : 'תבניות שיעור'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('social_script')}
+              className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                section === 'social_script' ? 'bg-white text-sky-800 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              <MessageCircleHeart className="w-3.5 h-3.5" />
+              <span>{useNiqqud ? 'תַּסְרִיטִים' : 'תסריטים חברתיים'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('context_board')}
+              className={`inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                section === 'context_board' ? 'bg-white text-indigo-800 shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>{useNiqqud ? 'לוּחוֹת הֶקְשֵׁר' : 'לוחות הקשר'}</span>
+            </button>
           </div>
+        </div>
+
+        <div className="p-5 space-y-4 overflow-y-auto workspace-scroll">
+          {section === 'lessons' && (
+            <div className="flex flex-wrap gap-1.5">
+              {LESSON_TEMPLATE_TOPICS.map((topic) => {
+                const selected = topic.id === activeTopic.id;
+                return (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    onClick={() => setActiveTopicId(topic.id)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? `${topic.accentClass} shadow-xs`
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {useNiqqud ? topic.niqqudLabel : topic.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {section === 'social_script' && (
+            <div className="flex flex-wrap gap-1.5">
+              {socialCategories.map((cat) => {
+                const selected = cat.id === activeSocial?.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveSocialId(cat.id)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? `${cat.accentClass} shadow-xs`
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {useNiqqud ? cat.niqqudLabel : cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {section === 'context_board' && (
+            <div className="flex flex-wrap gap-1.5">
+              {contextCategories.map((cat) => {
+                const selected = cat.id === activeContext?.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setActiveContextId(cat.id)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? `${cat.accentClass} shadow-xs`
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {useNiqqud ? cat.niqqudLabel : cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="space-y-2">
-            {activeTopic.phrases.map((phrase) => {
+            {displayedPhrases.map((phrase) => {
               const display = useNiqqud ? phrase.niqqudText : phrase.text;
               return (
                 <div

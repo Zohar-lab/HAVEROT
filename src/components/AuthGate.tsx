@@ -4,6 +4,7 @@ import {
   BookOpen,
   HeartHandshake,
   LogOut,
+  MessageSquare,
   PenLine,
   ShieldCheck,
   Smartphone,
@@ -29,6 +30,7 @@ interface AuthGateProps {
   onSignIn: () => void;
   onSignOut: () => void;
   onOpenPractice?: () => void;
+  onOpenDemo?: () => void;
   onRequestTeacherAccess?: () => void;
 }
 
@@ -79,6 +81,7 @@ export function AuthGate({
   onSignIn,
   onSignOut,
   onOpenPractice,
+  onOpenDemo,
   onRequestTeacherAccess,
 }: AuthGateProps) {
   const [helpOpen, setHelpOpen] = useState(false);
@@ -110,11 +113,21 @@ export function AuthGate({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onOpenDemo && (
+              <button
+                type="button"
+                onClick={onOpenDemo}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#18442D] bg-[#EFF8F3] hover:bg-[#dff2e7] rounded-xl border border-[#C5E4D3] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-[#2B8255]" />
+                <span>הדגמה</span>
+              </button>
+            )}
             {onOpenPractice && (
               <button
                 type="button"
                 onClick={onOpenPractice}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#18442D] bg-[#EFF8F3] hover:bg-[#dff2e7] rounded-xl border border-[#C5E4D3] transition-colors cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <PenLine className="w-3.5 h-3.5 text-[#2B8255]" />
                 <span>אימון חופשי</span>
@@ -186,11 +199,21 @@ export function AuthGate({
                     <LogOut className="w-4 h-4" />
                     התנתק
                   </button>
+                  {onOpenDemo && (
+                    <button
+                      type="button"
+                      onClick={onOpenDemo}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 text-[#2B8255]" />
+                      הדגמה מהירה (שיח סמלים)
+                    </button>
+                  )}
                   {onOpenPractice && (
                     <button
                       type="button"
                       onClick={onOpenPractice}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                     >
                       <PenLine className="w-4 h-4 text-[#2B8255]" />
                       מסך אימון חופשי
@@ -227,14 +250,24 @@ export function AuthGate({
                     <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                     {authBusy ? 'מתחבר לחשבון...' : 'כניסה עם חשבון רשום בדפדפן'}
                   </button>
+                  {onOpenDemo && (
+                    <button
+                      type="button"
+                      onClick={onOpenDemo}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-sm sm:text-base font-semibold rounded-xl transition-colors cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 text-[#2B8255] shrink-0" />
+                      הדגמה מהירה (שיח סמלים)
+                    </button>
+                  )}
                   {onOpenPractice && (
                     <button
                       type="button"
                       onClick={onOpenPractice}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-sm sm:text-base font-semibold rounded-xl transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                     >
                       <PenLine className="w-4 h-4 text-[#2B8255] shrink-0" />
-                      כתיבה ואימון ללא הרשמה
+                      אימון חופשי
                     </button>
                   )}
                   {onRequestTeacherAccess && (
@@ -245,7 +278,7 @@ export function AuthGate({
                       className="inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                     >
                       <ShieldCheck className="w-4 h-4 text-[#2B8255]" />
-                      בקשת גישה למורים
+                      בקשת הצטרפות לצוות ומאגר
                     </button>
                   )}
                 </div>
@@ -365,6 +398,18 @@ export function AuthGate({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-500">
           <LicenseBadges compact />
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {onOpenDemo && (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenDemo}
+                  className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
+                >
+                  הדגמה מהירה (שיח סמלים)
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             {onOpenPractice && (
               <>
                 <button
@@ -384,7 +429,7 @@ export function AuthGate({
                   onClick={onRequestTeacherAccess}
                   className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
                 >
-                  בקשת גישה למורים
+                  בקשת הצטרפות לצוות ומאגר
                 </button>
                 <span aria-hidden="true">·</span>
               </>

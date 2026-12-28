@@ -36,6 +36,7 @@ interface MeetingControlBarProps {
   onToggleChatPaused: () => void;
   onLeaveRoom: () => void;
   onEndAndWipeRoom: () => void;
+  hideExitButton?: boolean;
 }
 
 export function MeetingControlBar({
@@ -56,6 +57,7 @@ export function MeetingControlBar({
   onToggleChatPaused,
   onLeaveRoom,
   onEndAndWipeRoom,
+  hideExitButton = false,
 }: MeetingControlBarProps) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -328,7 +330,8 @@ export function MeetingControlBar({
         )}
       </div>
 
-      {/* End / Leave Meeting Button (Red Meet/Zoom style) */}
+      {/* End / Leave Meeting Button (optional when moved to safe header corner CHG-003) */}
+      {!hideExitButton && (
       <div className="relative shrink-0">
         {canManageHost && !isClosed ? (
           <>
@@ -419,6 +422,7 @@ export function MeetingControlBar({
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }

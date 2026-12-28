@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { AuthGate } from './components/AuthGate';
+import { DemoWorkspace } from './components/DemoWorkspace';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingSpeechController } from './components/FloatingSpeechController';
 import { PracticeWorkspace } from './components/PracticeWorkspace';
@@ -12,6 +13,7 @@ import {
 } from './components/TermsOfUseModal';
 import { WorkspaceShell } from './components/WorkspaceShell';
 import { stopSpeech } from './hooks/useHebrewSpeech';
+import { readDemoLaunchParams, type DemoRole } from './lib/demoRoomEngine';
 import { auth, googleProvider, testConnection } from './lib/firebase';
 import { isAllowedOrgEmail } from './lib/validation';
 import {
@@ -32,10 +34,23 @@ function WorkspaceApp() {
   const [openTeacherReqAfterAuth, setOpenTeacherReqAfterAuth] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [initialDemo] = useState(() => readDemoLaunchParams());
+  const [demoOpen, setDemoOpen] = useState(initialDemo.active);
+  const [demoRoomCode, setDemoRoomCode] = useState(initialDemo.roomCode);
+  const [demoRole, setDemoRole] = useState<DemoRole>(initialDemo.role);
 
   useEffect(() => {
     void testConnection();
   }, []);
+
+  // Ensure visitors offline or on networks blocking Firebase can still enter Demo / Practice mode
+  useEffect(() => {
+    if (authReady) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      setAuthReady(true);
+    }, 4_000);
+    return () => window.clearTimeout(timeoutId);
+  }, [authReady]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -78,6 +93,7 @@ function WorkspaceApp() {
           setProfile(synced);
           setTermsAccepted(accepted);
           setPracticeOpen(false);
+          setDemoOpen(false);
         } catch (err) {
           setAuthError(
             err instanceof Error ? err.message : 'לא ניתן היה לטעון את הפרופיל הארגוני.',
@@ -125,6 +141,25 @@ function WorkspaceApp() {
     }
   };
 
+  // Local Demo Mode ("שיח סמלים") bypasses auth & cloud loading completely
+  if (demoOpen) {
+    return (
+      <DemoWorkspace
+        initialRoomCode={demoRoomCode}
+        initialRole={demoRole}
+        onBack={() => setDemoOpen(false)}
+        onOpenPractice={() => {
+          setDemoOpen(false);
+          setPracticeOpen(true);
+        }}
+        onSignIn={() => {
+          setDemoOpen(false);
+          void handleSignIn();
+        }}
+      />
+    );
+  }
+
   if (!authReady || (firebaseUser && !deniedEmail && !profile && !authError)) {
     return (
       <div
@@ -141,6 +176,17 @@ function WorkspaceApp() {
             מאמן תקשורת סמלים
           </div>
           <p className="text-sm text-slate-500">טוען סביבת עבודה ארגונית...</p>
+          <button
+            type="button"
+            onClick={() => {
+              setDemoRoomCode('DEMO1');
+              setDemoRole('student');
+              setDemoOpen(true);
+            }}
+            className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-xs font-semibold cursor-pointer transition-colors"
+          >
+            פתח הדגמה מקומית מיד
+          </button>
         </div>
       </div>
     );
@@ -152,6 +198,12 @@ function WorkspaceApp() {
         mode="guest"
         defaultNiqqud
         onBack={() => setPracticeOpen(false)}
+        onSwitchToChat={() => {
+          setPracticeOpen(false);
+          setDemoRoomCode('DEMO1');
+          setDemoRole('student');
+          setDemoOpen(true);
+        }}
         onSignIn={() => {
           setPracticeOpen(false);
           void handleSignIn();
@@ -170,6 +222,11 @@ function WorkspaceApp() {
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         onOpenPractice={() => setPracticeOpen(true)}
+        onOpenDemo={() => {
+          setDemoRoomCode('DEMO1');
+          setDemoRole('student');
+          setDemoOpen(true);
+        }}
       />
     );
   }
@@ -183,6 +240,11 @@ function WorkspaceApp() {
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         onOpenPractice={() => setPracticeOpen(true)}
+        onOpenDemo={() => {
+          setDemoRoomCode('DEMO1');
+          setDemoRole('student');
+          setDemoOpen(true);
+        }}
         onRequestTeacherAccess={() => {
           setOpenTeacherReqAfterAuth(true);
           void handleSignIn();

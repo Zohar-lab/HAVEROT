@@ -11,7 +11,9 @@ interface SentenceSuggestionBarProps {
   disabled?: boolean;
   isPrefixMode?: boolean;
   canResetHabits?: boolean;
+  speakOnFocus?: boolean;
   onSelect: (suggestion: SentenceSuggestion) => void;
+  onPreviewSpeak?: (text: string) => void;
   onResetHabits?: () => void;
   onOpenHelp?: (topicId: HelpTopicId) => void;
 }
@@ -22,7 +24,9 @@ export function SentenceSuggestionBar({
   disabled = false,
   isPrefixMode = false,
   canResetHabits = false,
+  speakOnFocus = false,
   onSelect,
+  onPreviewSpeak,
   onResetHabits,
   onOpenHelp,
 }: SentenceSuggestionBarProps) {
@@ -69,20 +73,61 @@ export function SentenceSuggestionBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {suggestions.map((sug) => (
-          <button
-            key={`${sug.mode}-${sug.word}`}
-            type="button"
-            disabled={disabled}
-            onClick={() => onSelect(sug)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-[13px] font-semibold leading-normal transition-all cursor-pointer active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed hover:shadow-xs ${sug.chipClass}`}
-          >
-            <span className={sug.iconTintClass}>
-              <AacPictogram iconId={sug.iconId} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </span>
-            <span>{getDisplayWord(sug.word, useNiqqud)}</span>
-          </button>
-        ))}
+        {suggestions.map((sug, index) => {
+          const label = useNiqqud
+            ? sug.displayNiqqud || getDisplayWord(sug.word, true)
+            : sug.word;
+          const showPrefixHighlight =
+            !useNiqqud &&
+            sug.mode === 'complete' &&
+            Boolean(sug.matchedPrefix) &&
+            label.startsWith(sug.matchedPrefix!);
+
+          return (
+            <button
+              key={`${sug.mode}-${sug.word}`}
+              type="button"
+              disabled={disabled}
+              onClick={() => onSelect(sug)}
+              onMouseEnter={() => {
+                if (speakOnFocus && !disabled) onPreviewSpeak?.(sug.word);
+              }}
+              onFocus={() => {
+                if (speakOnFocus && !disabled) onPreviewSpeak?.(sug.word);
+              }}
+              title={
+                sug.mode === 'complete' && index === 0
+                  ? `${label} (לחיצה או Tab להשלמה)`
+                  : label
+              }
+              className={`inline-flex items-center gap-1.5 min-h-[40px] px-2.5 py-1.5 rounded-xl border text-xs sm:text-[13px] font-semibold leading-normal transition-all cursor-pointer active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed hover:shadow-xs ${sug.chipClass}`}
+            >
+              <span className={sug.iconTintClass}>
+                <AacPictogram iconId={sug.iconId} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </span>
+              <span>
+                {showPrefixHighlight ? (
+                  <>
+                    <span className="underline decoration-current/45 underline-offset-2">
+                      {label.slice(0, sug.matchedPrefix!.length)}
+                    </span>
+                    <span>{label.slice(sug.matchedPrefix!.length)}</span>
+                  </>
+                ) : (
+                  label
+                )}
+              </span>
+              {isPrefixMode && sug.mode === 'complete' && index === 0 && (
+                <kbd
+                  dir="ltr"
+                  className="hidden sm:inline-block text-[10px] font-mono font-medium px-1 py-0.5 rounded bg-white/75 border border-current/20 opacity-70 leading-none"
+                >
+                  Tab
+                </kbd>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

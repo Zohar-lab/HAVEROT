@@ -1,5 +1,7 @@
+import { AUDIO_DICTIONARY } from '../data/audioDictionary';
+import { HEBREW_DICTIONARY_NIQQUD, HEBREW_DICTIONARY_WORDS } from '../data/hebrewDictionary';
 import { SYMBOL_FAMILIES, resolveChipStyle, resolveIconId, WORD_TO_EMOJI } from '../data/symbols';
-import { stripNiqqud } from '../data/symbolNiqqud';
+import { SYMBOL_NIQQUD_MAP, stripNiqqud } from '../data/symbolNiqqud';
 import { findBlockedMatches } from './moderation';
 
 export type SuggestionMode = 'append' | 'complete';
@@ -14,6 +16,8 @@ export interface SentenceSuggestion {
   iconTintClass: string;
   reason: SuggestionReason;
   score: number;
+  displayNiqqud?: string;
+  matchedPrefix?: string;
 }
 
 type HabitMap = Record<string, Record<string, number>>;
@@ -75,13 +79,114 @@ for (const family of SYMBOL_FAMILIES) {
   });
 }
 
-// Full searchable vocabulary for prefix autocomplete
+// Extract individual clean words from audio dictionary phrases as extra completions
+const AUDIO_DICTIONARY_SINGLE_WORDS: string[] = Array.from(
+  new Set(
+    Object.keys(AUDIO_DICTIONARY)
+      .flatMap((entry) => entry.split(/\s+/))
+      .map((w) => stripNiqqud(w).replace(/[.,!?;:"'()\[\]{}]/g, '').trim())
+      .filter((w) => w.length >= 2),
+  ),
+);
+
+const HEBREW_PROCLITICS = new Set(['ה', 'ו', 'ב', 'ל', 'כ', 'מ']);
+
+// Full searchable vocabulary for free-text prefix autocomplete
 const ALL_VOCAB: string[] = Array.from(
   new Set([
     ...SYMBOL_FAMILIES.flatMap((f) => f.symbols.map((s) => s.word)),
     ...HELPER_WORDS,
+    ...Object.keys(SYMBOL_NIQQUD_MAP),
+    ...Object.keys(AUDIO_DICTIONARY).filter((k) => k.split(/\s+/).length <= 2),
+    ...AUDIO_DICTIONARY_SINGLE_WORDS,
+    ...HEBREW_DICTIONARY_WORDS,
   ]),
 );
+
+const PROCLITIC_BASE_WORDS: string[] = [
+  'בית',
+  'כיתה',
+  'חצר',
+  'ספר',
+  'מחברת',
+  'עיפרון',
+  'מחשב',
+  'כדור',
+  'שיעור',
+  'משימה',
+  'הפסקה',
+  'אוכל',
+  'מים',
+  'תיק',
+  'כריך',
+  'פרי',
+  'חבר',
+  'חברה',
+  'מורה',
+  'משפחה',
+  'אוטובוס',
+  'הסעה',
+  'אולם',
+  'ספרייה',
+  'תרגיל',
+  'מבחן',
+  'שולחן',
+  'כיסא',
+  'חדר',
+  'סלון',
+  'מטבח',
+  'חופש',
+  'עבודה',
+  'קבוצה',
+  'ציור',
+  'מוזיקה',
+  'פארק',
+  'גינה',
+  'בריכה',
+  'ים',
+  'חנות',
+  'רכבת',
+  'גשם',
+  'שמש',
+  'שירותים',
+  'בוקר',
+  'צהריים',
+  'ערב',
+  'לילה',
+  'שבוע',
+  'שנה',
+  'משחק',
+  'סיפור',
+  'שיר',
+  'סרט',
+  'תור',
+  'טאבלט',
+  'אוזניות',
+  'דף',
+  'קלמר',
+  'מסדרון',
+  'חולצה',
+  'מעיל',
+  'נעליים',
+];
+
+function resolveNiqqud(word: string): string | undefined {
+  const clean = word.trim();
+  if (SYMBOL_NIQQUD_MAP[clean]) return SYMBOL_NIQQUD_MAP[clean];
+  if (HEBREW_DICTIONARY_NIQQUD[clean]) return HEBREW_DICTIONARY_NIQQUD[clean];
+  return undefined;
+}
+
+const TRAILING_BOUNDARY_RE = /[\s.,!?;:()\[\]"'״׳]+$/;
+
+/**
+ * Returns true when the user is actively typing inside a word in the free-text
+ * input (no trailing whitespace or punctuation).
+ */
+export function isManualTextPrefix(manualText: string): boolean {
+  if (!manualText.trim()) return false;
+  return !TRAILING_BOUNDARY_RE.test(manualText);
+}
 
 // Layer 1A: Curated natural Hebrew classroom starters
 const DEFAULT_STARTERS = ['אני', 'אפשר', 'שלום', 'עזרה', 'תודה', 'מה', 'קשה לי', 'הבנתי'];
@@ -189,6 +294,46 @@ const GRAMMAR_TRANSITIONS: Record<string, string[]> = {
 
 function normalizeWord(word: string): string {
   return stripNiqqud(word).trim().toLowerCase();
+}
+
+const FINAL_LETTER_MAP: Record<string, string> = {
+  ך: 'כ',
+  ם: 'מ',
+  ן: 'נ',
+  ף: 'פ',
+  ץ: 'צ',
+};
+
+const PHONETIC_FOLD_MAP: Record<string, string> = {
+  א: 'א',
+  ה: 'א',
+  ע: 'א',
+  כ: 'ק',
+  ח: 'ק',
+  ק: 'ק',
+  ת: 'ט',
+  ט: 'ט',
+  ס: 'ס',
+  ש: 'ס',
+  ב: 'ו',
+  ו: 'ו',
+};
+
+export function phoneticNormalize(word: string): string {
+  const cleaned = stripNiqqud(word)
+    .replace(/[.,!?;:()\[\]"'״׳\s-]+/g, '')
+    .trim();
+  let out = '';
+  let prev = '';
+  for (const ch of cleaned) {
+    const base = FINAL_LETTER_MAP[ch] || ch;
+    const folded = PHONETIC_FOLD_MAP[base] || base;
+    if (folded !== prev) {
+      out += folded;
+      prev = folded;
+    }
+  }
+  return out;
 }
 
 function getStorageKey(uid: string): string {
@@ -325,12 +470,14 @@ export interface PredictOptions {
   composerWords: string[];
   manualText: string;
   blockedWords?: string[];
+  extraWords?: string[];
   maxResults?: number;
+  phoneticPrediction?: boolean;
 }
 
 /**
  * Computes up to `maxResults` ranked Hebrew sentence suggestions combining:
- * 1. Prefix autocomplete when typing inside a word in `manualText`
+ * 1. Dictionary prefix autocomplete + optional phonetic matching when typing in `manualText`
  * 2. Curated trigram & bigram classroom phrase dictionary
  * 3. Modified Fitzgerald Key grammar transitions
  * 4. Local user habit counts from `localStorage`
@@ -340,24 +487,24 @@ export function getSentenceSuggestions({
   composerWords,
   manualText,
   blockedWords = [],
+  extraWords = [],
   maxResults = 5,
+  phoneticPrediction = true,
 }: PredictOptions): SentenceSuggestion[] {
   const habitMap = loadHabitMap(uid);
 
-  // Detect whether the user is mid-word in manualText (no trailing space)
-  const hasTrailingSpace = /\s$/.test(manualText);
+  // Detect whether the user is mid-word in manualText (no trailing whitespace/punctuation)
+  const isActivelyTyping = isManualTextPrefix(manualText);
   const manualParts = manualText.trim() ? manualText.trim().split(/\s+/) : [];
-  const typingPrefix =
-    !hasTrailingSpace && manualParts.length > 0
-      ? normalizeWord(manualParts[manualParts.length - 1])
-      : '';
+  const rawLastToken = manualParts.length > 0 ? manualParts[manualParts.length - 1] : '';
+  const typingPrefix = isActivelyTyping ? normalizeWord(rawLastToken) : '';
 
   const completedManualWords = typingPrefix
     ? manualParts.slice(0, -1)
     : manualParts;
 
   const contextWords = [...composerWords, ...completedManualWords]
-    .map((w) => stripNiqqud(w).trim())
+    .map((w) => stripNiqqud(w).replace(/[.,!?;:()\[\]"'״׳]+$/g, '').trim())
     .filter(Boolean);
 
   const lastWord = contextWords.length > 0 ? contextWords[contextWords.length - 1] : '';
@@ -380,42 +527,101 @@ export function getSentenceSuggestions({
     }
   };
 
-  // Mode A: Active prefix typing inside free-text input
+  // Mode A: Active prefix typing inside free-text input (expanded dictionary + habits + custom symbols)
   if (typingPrefix.length >= 1) {
     const vocabPool = new Set<string>(ALL_VOCAB);
+    for (const word of extraWords) {
+      const clean = word.trim();
+      if (clean) vocabPool.add(clean);
+    }
     for (const nexts of Object.values(habitMap)) {
       for (const word of Object.keys(nexts)) {
         vocabPool.add(word);
       }
     }
 
+    const triHits = prevWord && lastWord ? TRIGRAM_PHRASES[`${prevWord} ${lastWord}`] : undefined;
+    const biHits = lastWord ? BIGRAM_PHRASES[lastWord] : undefined;
+
     for (const candidate of vocabPool) {
       const norm = normalizeWord(candidate);
       if (!norm || norm === typingPrefix) continue;
       if (norm.startsWith(typingPrefix)) {
-        // Prefer shorter exact-start matches and board symbols
-        let base = 140 - Math.min(30, norm.length);
-        if (WORD_TO_EMOJI.has(candidate)) base += 12;
+        // Prefer shorter exact-start matches, board symbols, studio audio & contextual hits
+        let base = 150 - Math.min(35, norm.length);
+        if (WORD_TO_EMOJI.has(candidate)) base += 18;
+        else if (AUDIO_DICTIONARY[candidate]) base += 12;
+        else if (HEBREW_DICTIONARY_NIQQUD[candidate]) base += 6;
         if (lastWord && habitMap[lastWord]?.[candidate]) {
-          base += 20 + Math.round(Math.log2(habitMap[lastWord][candidate] + 1) * 10);
+          base += 22 + Math.round(Math.log2(habitMap[lastWord][candidate] + 1) * 10);
         }
-        if (lastWord && BIGRAM_PHRASES[lastWord]?.includes(candidate)) {
-          base += 25;
+        if (triHits?.includes(candidate)) {
+          base += 32;
+        } else if (biHits?.includes(candidate)) {
+          base += 24;
         }
         bump(candidate, base, 'prefix');
       }
     }
 
+    // Hebrew proclitic prefix support (e.g. "בכ" -> "בכיתה", "לב" -> "לבית") when direct matches are few
+    const firstChar = typingPrefix[0];
+    if (scores.size < maxResults && typingPrefix.length >= 2 && HEBREW_PROCLITICS.has(firstChar)) {
+      const stemPrefix = typingPrefix.slice(1);
+      for (const baseWord of PROCLITIC_BASE_WORDS) {
+        const normBase = normalizeWord(baseWord);
+        if (!normBase.startsWith(stemPrefix) || normBase === stemPrefix) continue;
+        const combined = `${firstChar}${baseWord}`;
+        if (scores.has(combined) || normalizeWord(combined) === typingPrefix) continue;
+        let base = 105 - Math.min(30, combined.length);
+        if (WORD_TO_EMOJI.has(baseWord)) base += 10;
+        bump(combined, base, 'prefix');
+      }
+    }
+
+    // Phonetic prefix fallback when exact prefix hits are fewer than maxResults
+    if (phoneticPrediction && scores.size < maxResults) {
+      const phonPrefix = phoneticNormalize(typingPrefix);
+      if (phonPrefix.length >= 2) {
+        for (const candidate of vocabPool) {
+          if (scores.has(candidate)) continue;
+          const norm = normalizeWord(candidate);
+          if (!norm || norm === typingPrefix || norm.startsWith(typingPrefix)) continue;
+          const phonNorm = phoneticNormalize(candidate);
+          if (phonNorm.startsWith(phonPrefix)) {
+            let base = 92 - Math.min(25, norm.length);
+            if (WORD_TO_EMOJI.has(candidate)) base += 16;
+            else if (AUDIO_DICTIONARY[candidate]) base += 10;
+            if (triHits?.includes(candidate)) {
+              base += 20;
+            } else if (biHits?.includes(candidate)) {
+              base += 14;
+            }
+            bump(candidate, base, 'prefix');
+          }
+        }
+      }
+    }
+
+    const prefixLimit = Math.min(Math.max(1, maxResults), 5);
     return Array.from(scores.entries())
       .sort((a, b) => b[1].score - a[1].score)
-      .slice(0, maxResults)
-      .map(([word, meta]) => ({
-        word,
-        mode: 'complete' as const,
-        ...resolveSuggestionVisuals(word),
-        reason: meta.reason,
-        score: meta.score,
-      }));
+      .slice(0, prefixLimit)
+      .map(([word, meta]) => {
+        const baseForVisuals =
+          !WORD_TO_EMOJI.has(word) && word.length >= 3 && HEBREW_PROCLITICS.has(word[0]) && WORD_TO_EMOJI.has(word.slice(1))
+            ? word.slice(1)
+            : word;
+        return {
+          word,
+          mode: 'complete' as const,
+          ...resolveSuggestionVisuals(baseForVisuals),
+          displayNiqqud: resolveNiqqud(word),
+          matchedPrefix: typingPrefix,
+          reason: meta.reason,
+          score: meta.score,
+        };
+      });
   }
 
   // Mode B: Next-word prediction (empty start, after symbol tap, or after space)
@@ -484,6 +690,7 @@ export function getSentenceSuggestions({
       word,
       mode: 'append' as const,
       ...resolveSuggestionVisuals(word),
+      displayNiqqud: resolveNiqqud(word),
       reason: meta.reason,
       score: meta.score,
     }));

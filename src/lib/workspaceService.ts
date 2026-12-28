@@ -40,6 +40,7 @@ import {
   LIMITS,
   normalizeEmail,
   PHONE_REGEX,
+  REPOSITORY_DOMAIN_IDS,
   sanitizeStationCode,
   sanitizeText,
 } from './validation';
@@ -51,6 +52,11 @@ import type {
   FloodIncidentAction,
   FloodIncidentSeverity,
   FloodIncidentType,
+  RepositoryContributionDoc,
+  RepositoryContributionKind,
+  RepositoryJoinRole,
+  RepositoryRole,
+  RepositoryRoleDoc,
   RoomDoc,
   RoomMemberDoc,
   RoomStatus,
@@ -67,6 +73,22 @@ const DEFAULT_STATION_STORAGE_KEY = 'kesher_haifa_station_label';
 
 export function isStaffRole(role: UserRole): boolean {
   return role === 'super_admin' || role === 'teacher';
+}
+
+export function isRepositoryEditorRole(role: UserRole): boolean {
+  return role === 'super_admin' || role === 'editor' || role === 'domain_editor';
+}
+
+export function sanitizeRepositoryDomains(domains: unknown): string[] {
+  if (!Array.isArray(domains)) return [];
+  return Array.from(
+    new Set(
+      domains
+        .filter((d): d is string => typeof d === 'string')
+        .map((d) => d.trim())
+        .filter((d) => REPOSITORY_DOMAIN_IDS.includes(d)),
+    ),
+  ).slice(0, LIMITS.REPOSITORY_DOMAINS_MAX);
 }
 
 export function getSavedStationLabel(): string {
@@ -117,6 +139,22 @@ async function resolveUserRole(user: User, email: string, emailHash: string): Pr
     } catch (err) {
       hadError = true;
       console.warn('Teacher role check failed:', err);
+    }
+    try {
+      const repoRoleSnap = await getDoc(doc(db, 'repositoryRoles', emailHash));
+      if (repoRoleSnap.exists()) {
+        const data = repoRoleSnap.data() as Partial<RepositoryRoleDoc>;
+        if (
+          data.role === 'editor' ||
+          data.role === 'domain_editor' ||
+          data.role === 'recommender'
+        ) {
+          return data.role;
+        }
+      }
+    } catch (err) {
+      // repositoryRoles may not be provisioned yet on older snapshots
+      console.warn('Repository role check failed:', err);
     }
     if (hadError) {
       throw new Error('Role verification encountered an error');
@@ -472,8 +510,14 @@ export async function createLanPairingRoom(
   const memberRef = doc(db, 'rooms', roomId, 'members', me.uid);
   const codeRef = doc(db, 'stationCodes', code);
   const initialStatus: RoomStatus = isStaffRole(me.role) ? 'waiting' : 'pending_approval';
+  const rawLabel = (me.stationLabel || me.orgHandle || '').trim();
+  const normalizedStationTitle = rawLabel
+    ? /^עמדת(\s|$)/.test(rawLabel)
+      ? rawLabel
+      : `עמדת ${rawLabel}`
+    : '';
   const title =
-    sanitizeText(customTitle || `עמדת ${me.stationLabel || me.orgHandle}`, LIMITS.ROOM_TITLE_MAX) ||
+    sanitizeText(customTitle || normalizedStationTitle, LIMITS.ROOM_TITLE_MAX) ||
     `חיבור ${code}`;
 
   try {
@@ -940,11 +984,26 @@ export async function getMyTeacherRequest(rawEmail: string): Promise<TeacherRequ
   }
 }
 
+export async function getMyRepositoryRoleDoc(rawEmail: string): Promise<RepositoryRoleDoc | null> {
+  const email = normalizeEmail(rawEmail);
+  if (!isAllowedOrgEmail(email)) return null;
+  const emailHash = await sha256Email(email);
+  try {
+    const snap = await getDoc(doc(db, 'repositoryRoles', emailHash));
+    if (!snap.exists()) return null;
+    return snap.data() as RepositoryRoleDoc;
+  } catch {
+    return null;
+  }
+}
+
 export interface SubmitTeacherRequestInput {
   fullName: string;
   phone: string;
   schoolName: string;
   roleTitle: string;
+  requestedRole?: RepositoryJoinRole;
+  requestedDomains?: string[];
   notes: string;
 }
 
@@ -962,6 +1021,13 @@ export async function submitTeacherRequest(
   const phone = sanitizeText(input.phone, LIMITS.PHONE_MAX);
   const schoolName = sanitizeText(input.schoolName, LIMITS.SCHOOL_NAME_MAX);
   const roleTitle = sanitizeText(input.roleTitle, LIMITS.ROLE_TITLE_MAX);
+  const requestedRole: RepositoryJoinRole =
+    input.requestedRole === 'recommender' ||
+    input.requestedRole === 'editor' ||
+    input.requestedRole === 'domain_editor'
+      ? input.requestedRole
+      : 'teacher';
+  const requestedDomains = sanitizeRepositoryDomains(input.requestedDomains);
   const notes = sanitizeText(input.notes, LIMITS.REQUEST_NOTES_MAX);
 
   if (fullName.length < 2) {
@@ -993,6 +1059,8 @@ export async function submitTeacherRequest(
         phone,
         schoolName,
         roleTitle,
+        requestedRole,
+        requestedDomains,
         notes,
         status: 'pending',
         reviewedBy: '',
@@ -1008,6 +1076,8 @@ export async function submitTeacherRequest(
         phone,
         schoolName,
         roleTitle,
+        requestedRole,
+        requestedDomains,
         notes,
         status: 'pending',
         createdAt: serverTimestamp(),
@@ -1024,21 +1094,38 @@ export async function submitTeacherRequest(
   }
 }
 
-export async function approveTeacherRequest(
+export async function approveRoleRequest(
   me: UserProfile,
   req: TeacherRequestDoc,
 ): Promise<void> {
+  const targetRole: RepositoryJoinRole = req.requestedRole || 'teacher';
   const path = `teacherRequests/${req.emailHash}`;
+  const cleanEmail = normalizeEmail(req.email);
+  const displayName = sanitizeText(req.fullName, LIMITS.DISPLAY_NAME_MAX) || req.email.split('@')[0];
+
   try {
     const batch = writeBatch(db);
-    batch.set(doc(db, 'teachers', req.emailHash), {
-      emailHash: req.emailHash,
-      email: normalizeEmail(req.email),
-      displayName: sanitizeText(req.fullName, LIMITS.DISPLAY_NAME_MAX) || req.email.split('@')[0],
-      role: 'teacher',
-      addedBy: me.uid,
-      createdAt: serverTimestamp(),
-    });
+    if (targetRole === 'teacher') {
+      batch.set(doc(db, 'teachers', req.emailHash), {
+        emailHash: req.emailHash,
+        email: cleanEmail,
+        displayName,
+        role: 'teacher',
+        addedBy: me.uid,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(doc(db, 'repositoryRoles', req.emailHash), {
+        emailHash: req.emailHash,
+        email: cleanEmail,
+        displayName,
+        role: targetRole,
+        domains: sanitizeRepositoryDomains(req.requestedDomains),
+        addedBy: me.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
     batch.update(doc(db, 'teacherRequests', req.emailHash), {
       status: 'approved',
       reviewedBy: me.uid,
@@ -1048,6 +1135,154 @@ export async function approveTeacherRequest(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function approveTeacherRequest(
+  me: UserProfile,
+  req: TeacherRequestDoc,
+): Promise<void> {
+  return approveRoleRequest(me, req);
+}
+
+export async function saveRepositoryRole(
+  me: UserProfile,
+  input: { email: string; displayName: string; role: RepositoryRole; domains: string[] },
+): Promise<void> {
+  const email = normalizeEmail(input.email);
+  if (!isAllowedOrgEmail(email)) {
+    throw new Error('נא להזין כתובת אימייל תקינה.');
+  }
+  const displayName =
+    sanitizeText(input.displayName || email.split('@')[0] || 'עורך מאגר', LIMITS.DISPLAY_NAME_MAX) ||
+    'עורך מאגר';
+  const domains = sanitizeRepositoryDomains(input.domains);
+  if (input.role === 'domain_editor' && domains.length === 0) {
+    throw new Error('יש לבחור לפחות תחום תוכן אחד עבור מנהל תחום.');
+  }
+  const emailHash = await sha256Email(email);
+  const ref = doc(db, 'repositoryRoles', emailHash);
+  const path = `repositoryRoles/${emailHash}`;
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      await updateDoc(ref, {
+        displayName,
+        role: input.role,
+        domains,
+        addedBy: me.uid,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        emailHash,
+        email,
+        displayName,
+        role: input.role,
+        domains,
+        addedBy: me.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function removeRepositoryRole(emailHash: string): Promise<void> {
+  const path = `repositoryRoles/${emailHash}`;
+  try {
+    await deleteDoc(doc(db, 'repositoryRoles', emailHash));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function submitRepositoryContribution(
+  me: UserProfile,
+  rawEmail: string,
+  input: {
+    kind: RepositoryContributionKind;
+    domainId: string;
+    title: string;
+    niqqudText?: string;
+    emoji?: string;
+    familyId?: string;
+    notes?: string;
+  },
+): Promise<string> {
+  const title = sanitizeText(input.title, LIMITS.CONTRIB_TITLE_MAX);
+  if (title.length < 2) {
+    throw new Error('יש להזין כותרת או מילה באורך של 2 תווים לפחות.');
+  }
+  const domainId = REPOSITORY_DOMAIN_IDS.includes(input.domainId) ? input.domainId : 'classroom';
+  const niqqudText = sanitizeText(input.niqqudText || title, LIMITS.CONTRIB_NIQQUD_MAX) || title;
+  const emoji = sanitizeText(input.emoji || '⭐', LIMITS.TOKEN_EMOJI_MAX) || '⭐';
+  const familyId = sanitizeText(input.familyId || 'custom', LIMITS.CUSTOM_SYMBOL_FAMILY_MAX) || 'custom';
+  const notes = sanitizeText(input.notes || '', LIMITS.CONTRIB_NOTES_MAX);
+  const email = normalizeEmail(rawEmail || `${me.orgHandle}@${me.domain}`);
+  const authorEmailHash = await sha256Email(email);
+
+  const id = generateDocId('rep');
+  const path = `repositoryContributions/${id}`;
+  try {
+    await setDoc(doc(db, 'repositoryContributions', id), {
+      id,
+      kind: input.kind,
+      domainId,
+      title,
+      niqqudText,
+      emoji,
+      familyId,
+      notes,
+      tenantDomain: getTenantDomain(me.domain),
+      authorUid: me.uid,
+      authorName: sanitizeText(me.displayName, LIMITS.DISPLAY_NAME_MAX) || me.orgHandle,
+      authorEmailHash,
+      status: 'pending',
+      reviewedBy: '',
+      reviewerNote: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      reviewedAt: serverTimestamp(),
+    } satisfies Omit<RepositoryContributionDoc, 'createdAt' | 'updatedAt' | 'reviewedAt'> & {
+      createdAt: ReturnType<typeof serverTimestamp>;
+      updatedAt: ReturnType<typeof serverTimestamp>;
+      reviewedAt: ReturnType<typeof serverTimestamp>;
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function reviewRepositoryContribution(
+  me: UserProfile,
+  contribId: string,
+  status: 'approved' | 'rejected',
+  reviewerNote = '',
+): Promise<void> {
+  const path = `repositoryContributions/${contribId}`;
+  try {
+    await updateDoc(doc(db, 'repositoryContributions', contribId), {
+      status,
+      reviewedBy: me.uid,
+      reviewerNote: sanitizeText(reviewerNote, LIMITS.CONTRIB_NOTES_MAX),
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteRepositoryContribution(contribId: string): Promise<void> {
+  const path = `repositoryContributions/${contribId}`;
+  try {
+    await deleteDoc(doc(db, 'repositoryContributions', contribId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

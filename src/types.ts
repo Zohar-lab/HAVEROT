@@ -1,7 +1,9 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { AllowedDomain } from './lib/validation';
 
-export type UserRole = 'super_admin' | 'teacher' | 'student';
+export type RepositoryRole = 'recommender' | 'editor' | 'domain_editor';
+export type RepositoryJoinRole = 'teacher' | RepositoryRole;
+export type UserRole = 'super_admin' | 'teacher' | RepositoryRole | 'student';
 
 export interface UserProfile {
   uid: string;
@@ -55,11 +57,48 @@ export interface TeacherRequestDoc {
   phone: string;
   schoolName: string;
   roleTitle: string;
+  requestedRole?: RepositoryJoinRole;
+  requestedDomains?: string[];
   notes: string;
   status: TeacherRequestStatus;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   reviewedBy: string;
+  reviewedAt?: Timestamp | null;
+}
+
+export interface RepositoryRoleDoc {
+  emailHash: string;
+  email: string;
+  displayName: string;
+  role: RepositoryRole;
+  domains: string[];
+  addedBy: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type RepositoryContributionKind = 'symbol' | 'social_script' | 'context_board';
+export type RepositoryContributionStatus = 'pending' | 'approved' | 'rejected';
+
+export interface RepositoryContributionDoc {
+  id: string;
+  kind: RepositoryContributionKind;
+  domainId: string;
+  title: string;
+  niqqudText: string;
+  emoji: string;
+  familyId: string;
+  notes: string;
+  tenantDomain: string;
+  authorUid: string;
+  authorName: string;
+  authorEmailHash: string;
+  status: RepositoryContributionStatus;
+  reviewedBy: string;
+  reviewerNote: string;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
   reviewedAt?: Timestamp | null;
 }
 

@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Heebo", system-ui, -apple-system, sans-serif;
+  --font-sans: "Assistant", "Heebo", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background-color: #f6f8fb;
+    color: #0f172a;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.symbol-card {
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.14s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.symbol-card:hover {
+  transform: translateY(-1px);
+}
+
+.symbol-card:active {
+  transform: scale(0.96);
+}
+
+.workspace-scroll {
+  overscroll-behavior-y: contain;
+}
+
+.workspace-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.workspace-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.workspace-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.38);
+  border-radius: 9999px;
+}
+
+.workspace-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.58);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Accessibility display overrides */
+html.a11y-large-text {
+  font-size: 112.5%;
+}
+
+html.a11y-high-contrast,
+html.a11y-high-contrast body,
+html.a11y-high-contrast #root {
+  background-color: #ffffff;
+  color: #020617;
+}
+
+html.a11y-high-contrast .border,
+html.a11y-high-contrast [class*="border-slate-200"],
+html.a11y-high-contrast [class*="border-slate-100"] {
+  border-color: #334155 !important;
+}
+
+html.a11y-high-contrast [class*="text-slate-500"],
+html.a11y-high-contrast [class*="text-slate-600"] {
+  color: #0f172a !important;
+}
+
+html.a11y-high-contrast button:focus-visible,
+html.a11y-high-contrast input:focus-visible,
+html.a11y-high-contrast select:focus-visible,
+html.a11y-high-contrast textarea:focus-visible {
+  outline: 3px solid #1d4ed8 !important;
+  outline-offset: 2px !important;
+}

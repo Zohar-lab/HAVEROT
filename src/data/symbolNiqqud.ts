@@ -140,20 +140,32 @@ export const FAMILY_NIQQUD_MAP: Record<string, { label: string; roleNote: string
   nature: { label: 'טֶבַע וּפְנַאי', roleNote: 'חָצֵר וְזְמַן פָּנוּי' },
 };
 
-export function getDisplayWord(word: string, useNiqqud: boolean): string {
-  if (!useNiqqud) return word;
-  return SYMBOL_NIQQUD_MAP[word.trim()] || word;
+export function getDisplayWord(
+  word: string,
+  useNiqqud: boolean,
+  extraMap?: ReadonlyMap<string, string>,
+): string {
+  const clean = stripNiqqud(word);
+  if (!useNiqqud) return clean;
+  const trimmed = clean.trim();
+  return SYMBOL_NIQQUD_MAP[trimmed] || extraMap?.get(trimmed) || word;
 }
 
-export function getDisplaySentence(text: string, useNiqqud: boolean): string {
-  if (!useNiqqud) return text;
-  const trimmed = text.trim();
-  if (!trimmed) return text;
+export function getDisplaySentence(
+  text: string,
+  useNiqqud: boolean,
+  extraMap?: ReadonlyMap<string, string>,
+): string {
+  const clean = stripNiqqud(text);
+  if (!useNiqqud) return clean;
+  const trimmed = clean.trim();
+  if (!trimmed) return clean;
   // Preserve multi-word known phrases first
   if (SYMBOL_NIQQUD_MAP[trimmed]) return SYMBOL_NIQQUD_MAP[trimmed];
+  if (extraMap?.get(trimmed)) return extraMap.get(trimmed)!;
   return trimmed
     .split(/(\s+)/)
-    .map((part) => SYMBOL_NIQQUD_MAP[part] || part)
+    .map((part) => SYMBOL_NIQQUD_MAP[part] || extraMap?.get(part) || part)
     .join('');
 }
 

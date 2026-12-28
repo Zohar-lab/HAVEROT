@@ -1,0 +1,270 @@
+{
+  "targetAudience": {
+    "diagnosis": "CP",
+    "cognitiveProfile": "typical_intelligence",
+    "literacyStage": "early_reading_writing",
+    "coOccurringChallenges": [
+      "dyslexia",
+      "attention_regulation"
+    ]
+  },
+  "coreFeatures": [
+    {
+      "id": "touch_hold_dwell",
+      "category": "motor_touch",
+      "inputs": [
+        "touch"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "critical",
+      "config": {
+        "holdMs": 250,
+        "visualProgressRing": true
+      }
+    },
+    {
+      "id": "release_to_commit",
+      "category": "motor_touch",
+      "inputs": [
+        "touch"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet"
+      ],
+      "priority": "critical",
+      "config": {
+        "allowDragPreview": true,
+        "cancelOnOutOfBounds": true
+      }
+    },
+    {
+      "id": "input_debounce",
+      "category": "motor_keyboard",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "switch"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "high",
+      "config": {
+        "ignoreRepeatMs": 300
+      }
+    },
+    {
+      "id": "hit_target_spacing",
+      "category": "motor_touch",
+      "inputs": [
+        "touch"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "critical",
+      "config": {
+        "minTargetPx": 56,
+        "minGapPx": 10
+      }
+    },
+    {
+      "id": "tri_modal_feedback",
+      "category": "literacy_dyslexia",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "pointer"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "critical",
+      "config": {
+        "showSymbol": true,
+        "showText": true,
+        "ttsOnSelect": true,
+        "ttsPreviewCandidates": true
+      }
+    },
+    {
+      "id": "hebrew_typography_nikud",
+      "category": "literacy_dyslexia",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "critical",
+      "config": {
+        "fontFamily": "sans-serif",
+        "nikudEnabled": true,
+        "letterSpacingEm": 0.04,
+        "lineHeight": 1.6
+      }
+    },
+    {
+      "id": "phonetic_word_prediction",
+      "category": "literacy_dyslexia",
+      "inputs": [
+        "keyboard",
+        "touch"
+      ],
+      "viewports": [
+        "tablet",
+        "desktop"
+      ],
+      "priority": "high",
+      "config": {
+        "phoneticTolerance": true,
+        "maxSuggestions": 5,
+        "speakSuggestionOnFocus": true
+      }
+    },
+    {
+      "id": "keyboard_focus_navigation",
+      "category": "motor_keyboard",
+      "inputs": [
+        "keyboard",
+        "switch"
+      ],
+      "viewports": [
+        "tablet",
+        "desktop"
+      ],
+      "priority": "high",
+      "config": {
+        "focusRingVisible": true,
+        "shortcuts": {
+          "confirm": "Enter",
+          "back": "Escape",
+          "repeatAudio": "KeyR"
+        }
+      }
+    },
+    {
+      "id": "spatial_masking",
+      "category": "attention_regulation",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "switch"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "critical",
+      "config": {
+        "preserveGridCoordinatesOnHide": true
+      }
+    },
+    {
+      "id": "distraction_free_mode",
+      "category": "attention_regulation",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "high",
+      "config": {
+        "hideChrome": true,
+        "disableAutoplayAnimations": true
+      }
+    },
+    {
+      "id": "responsive_breakpoints",
+      "category": "layout_responsiveness",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "viewports": [
+        "mobile",
+        "tablet",
+        "desktop"
+      ],
+      "priority": "critical",
+      "config": {
+        "mobileMaxPx": 639,
+        "tabletMaxPx": 1023,
+        "desktopMinPx": 1024,
+        "fluidTypeClamp": "clamp(1rem, 1.4vw, 1.35rem)"
+      }
+    }
+  ],
+  "complementaryTools": {
+    "scheduleAndTransitions": [
+      {
+        "id": "visual_schedule",
+        "features": [
+          "first_then_cards",
+          "step_checkmarks",
+          "calm_timer"
+        ]
+      },
+      {
+        "id": "transition_warnings",
+        "features": [
+          "advance_notice_banner",
+          "optional_chime"
+        ]
+      }
+    ],
+    "behavioralAndRegulation": [
+      {
+        "id": "break_request_bar",
+        "features": [
+          "pinned_quick_actions",
+          "sensory_overload_flag"
+        ]
+      },
+      {
+        "id": "self_regulation_kit",
+        "features": [
+          "breathing_pacer",
+          "energy_meter"
+        ]
+      }
+    ],
+    "socialCommunication": [
+      {
+        "id": "social_scripts",
+        "features": [
+          "peer_entry_phrases",
+          "repair_misunderstanding",
+          "opinion_and_humor_bank"
+        ]
+      },
+      {
+        "id": "context_boards",
+        "features": [
+          "recess_board",
+          "group_work_board",
+          "classroom_questions"
+        ]
+      }
+    ]
+  }
+}

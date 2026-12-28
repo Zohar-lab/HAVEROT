@@ -1,18 +1,27 @@
 import { useEffect } from 'react';
 import {
+  Accessibility,
   Contrast,
   Eye,
+  EyeOff,
+  Hand,
+  MousePointerClick,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
+  Timer,
   Type,
   Volume2,
   X,
 } from 'lucide-react';
 import {
+  ACCESSIBILITY_PRESETS,
   useAccessibilitySettings,
+  type AccessibilityPresetId,
   type NiqqudMode,
   type SymbolSize,
 } from '../hooks/useAccessibilitySettings';
+import { HOLD_MS_MAX, HOLD_MS_MIN } from '../lib/accessibilityInputController';
 import {
   SPEECH_RATES,
   useHebrewSpeech,
@@ -37,6 +46,15 @@ const NIQQUD_OPTIONS: Array<{ id: NiqqudMode; label: string }> = [
   { id: 'off', label: 'ללא ניקוד' },
 ];
 
+const DEBOUNCE_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 0, label: 'ללא (0ms)' },
+  { value: 200, label: '200ms' },
+  { value: 300, label: '300ms' },
+  { value: 500, label: '500ms' },
+];
+
+const PRESET_ORDER: AccessibilityPresetId[] = ['standard', 'cp_motor', 'reading_focus'];
+
 const RATE_LABELS: Record<SpeechRate, string> = {
   0.5: 'איטי מאוד',
   0.65: 'איטי',
@@ -51,7 +69,8 @@ export function AccessibilityModal({
   onClose,
   defaultNiqqudForRole,
 }: AccessibilityModalProps) {
-  const { settings, updateSettings, resetSettings } = useAccessibilitySettings();
+  const { settings, updateSettings, applyPreset, clearMaskedWords, resetSettings } =
+    useAccessibilitySettings();
   const {
     speechEnabled,
     speechError,
@@ -89,7 +108,7 @@ export function AccessibilityModal({
     >
       <div
         dir="rtl"
-        className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
+        className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
@@ -115,6 +134,52 @@ export function AccessibilityModal({
         </div>
 
         <div className="p-5 space-y-5 overflow-y-auto workspace-scroll">
+          {/* Quick accessibility profiles */}
+          <div className="space-y-2">
+            <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Accessibility className="w-4 h-4 text-[#2571AD]" />
+              פרופיל נגישות מהיר
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {PRESET_ORDER.map((presetId) => {
+                const preset = ACCESSIBILITY_PRESETS[presetId];
+                const isSelected =
+                  (presetId === 'cp_motor' &&
+                    settings.holdDwellEnabled &&
+                    settings.releaseToCommit &&
+                    settings.symbolSize === 'lg') ||
+                  (presetId === 'reading_focus' &&
+                    settings.dyslexiaTypography &&
+                    settings.focusMode &&
+                    settings.disableAutoplayAnimations) ||
+                  (presetId === 'standard' &&
+                    !settings.holdDwellEnabled &&
+                    !settings.releaseToCommit &&
+                    !settings.dyslexiaTypography &&
+                    !settings.focusMode &&
+                    settings.symbolSize === 'md');
+
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset.id)}
+                    className={`p-2.5 rounded-xl border text-right transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#F0F7FC] border-[#2571AD] text-slate-900 shadow-xs'
+                        : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100/80 text-slate-800'
+                    }`}
+                  >
+                    <span className="text-xs font-bold block">{preset.label}</span>
+                    <span className="text-[10px] text-slate-500 leading-snug block mt-0.5">
+                      {preset.subtitle}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Niqqud toggle */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -164,9 +229,115 @@ export function AccessibilityModal({
             </div>
           </div>
 
-          {/* Visual toggles */}
-          <div className="space-y-2">
-            <span className="text-sm font-bold text-slate-900 block">תצוגה ומיקוד</span>
+          {/* Motor & Switch Access (CP) */}
+          <div className="space-y-2.5 pt-2 border-t border-slate-100">
+            <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Hand className="w-4 h-4 text-[#2571AD]" />
+              הנגשה מוטורית (CP ומתגים)
+            </span>
+
+            <ToggleRow
+              icon={<Timer className="w-4 h-4 text-slate-700" />}
+              title="החזקה להפעלה (Hold Dwell)"
+              subtitle="בחירת סמל רק לאחר החזקה רציפה למניעת לחיצות מקריות"
+              checked={settings.holdDwellEnabled}
+              onToggle={() => updateSettings({ holdDwellEnabled: !settings.holdDwellEnabled })}
+            />
+
+            {settings.holdDwellEnabled && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                  <label htmlFor="hold-ms-range">משך החזקה נדרש</label>
+                  <span className="text-blue-700 font-bold" dir="ltr">
+                    {settings.holdMs} ms
+                  </span>
+                </div>
+                <input
+                  id="hold-ms-range"
+                  type="range"
+                  min={HOLD_MS_MIN}
+                  max={HOLD_MS_MAX}
+                  step={25}
+                  value={settings.holdMs}
+                  onChange={(e) => updateSettings({ holdMs: Number(e.target.value) })}
+                  className="w-full accent-blue-600 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-slate-400" dir="ltr">
+                  <span>{HOLD_MS_MIN}ms</span>
+                  <span>{HOLD_MS_MAX}ms</span>
+                </div>
+              </div>
+            )}
+
+            <ToggleRow
+              icon={<MousePointerClick className="w-4 h-4 text-slate-700" />}
+              title="בחירה בשחרור (Release-to-Commit)"
+              subtitle="גרירה משמיעה תצוגה מקדימה; רק שחרור בתוך הכפתור בוחר"
+              checked={settings.releaseToCommit}
+              onToggle={() => updateSettings({ releaseToCommit: !settings.releaseToCommit })}
+            />
+
+            <div className="space-y-1.5 pt-1">
+              <span className="text-xs font-semibold text-slate-700 block">
+                סינון לחיצות כפולות (Debounce)
+              </span>
+              <div className="grid grid-cols-4 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                {DEBOUNCE_OPTIONS.map((opt) => {
+                  const active = settings.debounceMs === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => updateSettings({ debounceMs: opt.value })}
+                      className={`py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Literacy, Phonetic & Dyslexia */}
+          <div className="space-y-2 pt-2 border-t border-slate-100">
+            <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#2571AD]" />
+              שפה, אוריינות וניבוי פונטי
+            </span>
+
+            <ToggleRow
+              icon={<Sparkles className="w-4 h-4 text-slate-700" />}
+              title="ניבוי מילים פונטי"
+              subtitle="מזהה התאמות צליל גם עם שגיאות כתיב (ט/ת, כ/ק, א/ע)"
+              checked={settings.phoneticPrediction}
+              onToggle={() => updateSettings({ phoneticPrediction: !settings.phoneticPrediction })}
+            />
+
+            <ToggleRow
+              icon={<Volume2 className="w-4 h-4 text-slate-700" />}
+              title="הקראה במעבר על הצעה"
+              subtitle="מקריא הצעת מילה במעבר עכבר או מיקוד מקלדת"
+              checked={settings.speakSuggestionOnFocus}
+              onToggle={() =>
+                updateSettings({ speakSuggestionOnFocus: !settings.speakSuggestionOnFocus })
+              }
+            />
+
+            <ToggleRow
+              icon={<Type className="w-4 h-4 text-slate-700" />}
+              title="טיפוגרפיה מרווחת לתמיכה בקריאה"
+              subtitle="ריווח אותיות ושורות משופר להקלה על קריאה ודיסלקציה"
+              checked={settings.dyslexiaTypography}
+              onToggle={() => updateSettings({ dyslexiaTypography: !settings.dyslexiaTypography })}
+            />
+          </div>
+
+          {/* Visual & Attention toggles */}
+          <div className="space-y-2 pt-2 border-t border-slate-100">
+            <span className="text-sm font-bold text-slate-900 block">תצוגה וויסות קשב</span>
 
             <ToggleRow
               icon={<Contrast className="w-4 h-4 text-slate-700" />}
@@ -191,6 +362,31 @@ export function AccessibilityModal({
               checked={settings.focusMode}
               onToggle={() => updateSettings({ focusMode: !settings.focusMode })}
             />
+
+            <ToggleRow
+              icon={<EyeOff className="w-4 h-4 text-slate-700" />}
+              title="הפחתת תנועה ואנימציות"
+              subtitle="ביטול מעברים ואנימציות אוטומטיות לשקט חזותי"
+              checked={settings.disableAutoplayAnimations}
+              onToggle={() =>
+                updateSettings({ disableAutoplayAnimations: !settings.disableAutoplayAnimations })
+              }
+            />
+
+            {settings.maskedWords.length > 0 && (
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                <span className="text-xs font-semibold text-amber-900">
+                  מוסתרים כעת {settings.maskedWords.length} סמלים במיסוך מרחבי
+                </span>
+                <button
+                  type="button"
+                  onClick={clearMaskedWords}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  הצג הכול
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Speech speed & voice */}

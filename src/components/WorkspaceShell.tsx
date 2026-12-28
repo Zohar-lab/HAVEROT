@@ -19,16 +19,15 @@ import {
 import {
   AlertTriangle,
   BookOpen,
+  CalendarClock,
   Check,
   CheckCircle2,
   Copy,
   Delete,
   Hand,
-  HeartHandshake,
   Info,
   Link2,
   Lock,
-  LogOut,
   Menu,
   MessageSquare,
   MessageSquarePlus,
@@ -40,13 +39,12 @@ import {
   Plus,
   Search,
   Send,
-  Shield,
   SlidersHorizontal,
   Trash2,
+  Undo2,
   Users,
   Volume2,
   VolumeX,
-  Wifi,
   X,
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
@@ -61,6 +59,13 @@ import { resolveUseNiqqud, useAccessibilitySettings } from '../hooks/useAccessib
 import { stopSpeech, useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import { P2P_ENABLED, useLanPeer } from '../hooks/useLanPeer';
 import { useRoomEncryption } from '../hooks/useRoomEncryption';
+import {
+  buildNiqqudLookup,
+  formatSyncedTextInputValue,
+  reconcileSyncedTextEdit,
+  removeLastSyncedUnit,
+  reorderComposerTokens,
+} from '../lib/composerSync';
 import { decryptRoomPayload } from '../lib/crypto';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -82,19 +87,27 @@ import {
 } from '../lib/antiFlood';
 import {
   applyRemoteUserSuspension,
+  approveRoleRequest,
   approveRoom,
   clearGatewayBlock,
   closeAndWipeRoom,
   createModerationAlert,
   deleteCustomSymbol,
+  deleteRepositoryContribution,
   deleteRoomMessage,
+  getMyRepositoryRoleDoc,
   isStaffRole,
   logFloodIncident,
   markMemberRead,
+  rejectTeacherRequest,
+  removeRepositoryRole,
   renameRoom,
+  reviewRepositoryContribution,
+  saveRepositoryRole,
   sendRoomMessage,
   setMemberHandRaised,
   setRoomChatPaused,
+  submitRepositoryContribution,
   triggerGatewayBlock,
   updateUserStationLabel,
 } from '../lib/workspaceService';
@@ -119,9 +132,12 @@ import type {
   ModerationAlertDoc,
   ModerationConfigDoc,
   P2PDirectPacket,
+  RepositoryContributionDoc,
+  RepositoryRoleDoc,
   RoomDoc,
   RoomMemberDoc,
   SymbolToken,
+  TeacherRequestDoc,
   UserProfile,
   UserRateLimitDoc,
 } from '../types';
@@ -129,6 +145,7 @@ import {
   clearLearnedHabits,
   getSentenceSuggestions,
   hasLearnedHabits,
+  isManualTextPrefix,
   learnFromSentWords,
   type SentenceSuggestion,
 } from '../lib/sentenceCompleter';
@@ -136,22 +153,33 @@ import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
 import { AccessibilityModal } from './AccessibilityModal';
 import { AdminPanelModal } from './AdminPanelModal';
+import { ComposerSentenceTray } from './ComposerSentenceTray';
 import { CustomSymbolModal } from './CustomSymbolModal';
 import { FloodAlertModal } from './FloodAlertModal';
 import { HelpGuideModal } from './HelpGuideModal';
 import { InfoHelpButton } from './InfoHelpButton';
-import { LessonTemplatesModal } from './LessonTemplatesModal';
+import { LessonTemplatesModal, type ExtraTemplatePhrase } from './LessonTemplatesModal';
 import { LicenseBadges } from './LicenseBadges';
 import { MeetingControlBar, type RoomDrawerTab } from './MeetingControlBar';
 import { NewConversationModal } from './NewConversationModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import { RegulationBreakBar } from './RegulationBreakBar';
+import { RepositoryPortalModal } from './RepositoryPortalModal';
 import { RoomInfoDrawer } from './RoomInfoDrawer';
 import { SentenceSuggestionBar } from './SentenceSuggestionBar';
 import { SymbolBoard } from './SymbolBoard';
 import { TeacherAccessRequestModal } from './TeacherAccessRequestModal';
 import { TeacherFeedbackModal } from './TeacherFeedbackModal';
 import { TermsOfUseModal } from './TermsOfUseModal';
+import { VisualScheduleModal } from './VisualScheduleModal';
+import {
+  ManagementMenuButton,
+  ModeToggleSwitch,
+  UserAvatarDetailsButton,
+} from './WorkspaceHeaderMenus';
+import { QuickChatRepliesBar } from './QuickChatRepliesBar';
+import { SafeExitButton } from './SafeExitButton';
 
 interface WorkspaceShellProps {
   me: UserProfile;
@@ -244,6 +272,8 @@ export function WorkspaceShell({
   const [a11yOpen, setA11yOpen] = useState(false);
   const [customSymOpen, setCustomSymOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [repoOpen, setRepoOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -252,6 +282,11 @@ export function WorkspaceShell({
   const [pendingTeacherRequestsCount, setPendingTeacherRequestsCount] = useState(0);
   const [newFeedbackCount, setNewFeedbackCount] = useState(0);
   const [habitVersion, setHabitVersion] = useState(0);
+
+  const [myAssignedDomains, setMyAssignedDomains] = useState<string[]>([]);
+  const [repoContributions, setRepoContributions] = useState<RepositoryContributionDoc[]>([]);
+  const [repoRoles, setRepoRoles] = useState<RepositoryRoleDoc[]>([]);
+  const [repoJoinRequests, setRepoJoinRequests] = useState<TeacherRequestDoc[]>([]);
 
   // Anti-flood protection state (1 req / 10s, 1-min suspension, gateway shield & incident log)
   const [remoteRateLimit, setRemoteRateLimit] = useState<{
@@ -289,8 +324,18 @@ export function WorkspaceShell({
   const [copiedWaitCode, setCopiedWaitCode] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [clearedBackup, setClearedBackup] = useState<{
+    tokens: SymbolToken[];
+    manualText: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!clearedBackup) return;
+    const id = window.setTimeout(() => setClearedBackup(null), 6500);
+    return () => window.clearTimeout(id);
+  }, [clearedBackup]);
   const toastTimerRef = useRef<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const manualInputRef = useRef<HTMLInputElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
   const lastTypingSentRef = useRef<number>(0);
   const initialAlertsLoadedRef = useRef(false);
@@ -384,10 +429,69 @@ export function WorkspaceShell({
   const isGatewayBlocked = cooldownStatus.gatewayRemainingMs > 0;
   const isGatewayBlockedForMe = !isStaff && isGatewayBlocked;
 
-  const isPrefixTyping = !/\s$/.test(manualText) && manualText.trim().length > 0;
+  const repoApprovedSymbols = useMemo<CustomSymbolDoc[]>(
+    () =>
+      repoContributions
+        .filter((c) => c.status === 'approved' && c.kind === 'symbol')
+        .map((c) => ({
+          id: `repo_${c.id}`,
+          word: c.title,
+          niqqudWord: c.niqqudText,
+          emoji: c.emoji,
+          familyId: c.familyId || 'custom',
+          domain: tenantDomain,
+          createdBy: c.authorUid,
+        })),
+    [repoContributions, tenantDomain],
+  );
+
+  const combinedCustomSymbols = useMemo(
+    () => [...customSymbols, ...repoApprovedSymbols],
+    [customSymbols, repoApprovedSymbols],
+  );
+
+  const niqqudLookup = useMemo(
+    () => buildNiqqudLookup(combinedCustomSymbols),
+    [combinedCustomSymbols],
+  );
+
+  const syncedTextInputValue = useMemo(
+    () =>
+      formatSyncedTextInputValue(
+        composerTokens,
+        manualText,
+        effectiveNiqqud,
+        niqqudLookup,
+      ),
+    [composerTokens, manualText, effectiveNiqqud, niqqudLookup],
+  );
+
+  const repoExtraTemplatePhrases = useMemo<ExtraTemplatePhrase[]>(
+    () =>
+      repoContributions
+        .filter(
+          (c) =>
+            c.status === 'approved' &&
+            (c.kind === 'social_script' || c.kind === 'context_board'),
+        )
+        .map((c) => ({
+          id: c.id,
+          text: c.title,
+          niqqudText: c.niqqudText,
+          emoji: c.emoji,
+          kind: c.kind === 'social_script' ? 'social_script' : 'context_board',
+        })),
+    [repoContributions],
+  );
+
+  const isPrefixTyping = isManualTextPrefix(manualText);
   const composerWords = useMemo(
     () => composerTokens.map((t) => t.word),
     [composerTokens],
+  );
+  const extraDictWords = useMemo(
+    () => combinedCustomSymbols.map((s) => s.word),
+    [combinedCustomSymbols],
   );
   const sentenceSuggestions = useMemo(
     () =>
@@ -396,11 +500,13 @@ export function WorkspaceShell({
         composerWords,
         manualText,
         blockedWords: moderationWords,
-        maxResults: 5,
+        extraWords: extraDictWords,
+        phoneticPrediction: a11ySettings.phoneticPrediction,
+        maxResults: 6,
       }),
     // habitVersion forces recompute after local learning/reset
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me.uid, composerWords, manualText, moderationWords, habitVersion],
+    [me.uid, composerWords, manualText, moderationWords, extraDictWords, habitVersion, a11ySettings.phoneticPrediction],
   );
   const canResetHabits = useMemo(
     () => hasLearnedHabits(me.uid),
@@ -581,6 +687,67 @@ export function WorkspaceShell({
     );
     return unsubscribe;
   }, [tenantDomain]);
+
+  // Fetch assigned domains for domain_editor / recommender users
+  useEffect(() => {
+    if (me.role !== 'domain_editor' && me.role !== 'recommender') {
+      setMyAssignedDomains([]);
+      return;
+    }
+    void getMyRepositoryRoleDoc(userEmail).then((docSnap) => {
+      setMyAssignedDomains(docSnap?.domains ?? []);
+    });
+  }, [me.role, userEmail]);
+
+  // Same-domain live subscription for Repository Portal contributions
+  useEffect(() => {
+    const q = query(
+      collection(db, 'repositoryContributions'),
+      where('tenantDomain', '==', tenantDomain),
+      limit(100),
+    );
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as RepositoryContributionDoc);
+        list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+        setRepoContributions(list);
+      },
+      () => {
+        // Non-fatal fallback
+      },
+    );
+    return unsubscribe;
+  }, [tenantDomain]);
+
+  // Super Admin live subscriptions for repository roles and join requests
+  useEffect(() => {
+    if (me.role !== 'super_admin') {
+      setRepoRoles([]);
+      setRepoJoinRequests([]);
+      return;
+    }
+    const unsubRoles = onSnapshot(
+      query(collection(db, 'repositoryRoles'), limit(100)),
+      (snapshot) => {
+        setRepoRoles(snapshot.docs.map((d) => d.data() as RepositoryRoleDoc));
+      },
+      () => {},
+    );
+    const unsubReqs = onSnapshot(
+      query(collection(db, 'teacherRequests'), limit(100)),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => d.data() as TeacherRequestDoc);
+        list.sort((a, b) => (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0));
+        setRepoJoinRequests(list);
+      },
+      () => {},
+    );
+    return () => {
+      unsubRoles();
+      unsubReqs();
+    };
+  }, [me.role]);
 
   // Staff-only live subscription for offensive/violent language alerts
   useEffect(() => {
@@ -1093,10 +1260,14 @@ export function WorkspaceShell({
   );
 
   const handleUndoToken = () => {
-    setComposerTokens((prev) => prev.slice(0, -1));
+    const next = removeLastSyncedUnit(composerTokens, manualText);
+    setComposerTokens(next.tokens);
+    setManualText(next.manualText);
   };
 
   const handleClearComposer = () => {
+    if (composerTokens.length === 0 && !manualText) return;
+    setClearedBackup({ tokens: composerTokens, manualText });
     setComposerTokens([]);
     setManualText('');
     setSendError(null);
@@ -1232,7 +1403,29 @@ export function WorkspaceShell({
     void submitMessage();
   };
 
+  const applyCompleteSuggestion = (sug: SentenceSuggestion) => {
+    setSendError(null);
+    setManualText((prev) => {
+      const trimmedEnd = prev.trimEnd();
+      const lastSpace = trimmedEnd.lastIndexOf(' ');
+      const prefix = lastSpace >= 0 ? `${trimmedEnd.slice(0, lastSpace + 1)}` : '';
+      return `${prefix}${sug.word} `;
+    });
+    speak(sug.word);
+    window.requestAnimationFrame(() => manualInputRef.current?.focus());
+  };
+
   const handleManualKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (
+      e.key === 'Tab' &&
+      !e.shiftKey &&
+      isPrefixTyping &&
+      sentenceSuggestions[0]?.mode === 'complete'
+    ) {
+      e.preventDefault();
+      applyCompleteSuggestion(sentenceSuggestions[0]);
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       const enterCheck = registerEnterPress(me.uid);
@@ -1257,11 +1450,18 @@ export function WorkspaceShell({
   };
 
   const handleManualChange = (val: string) => {
-    const sliced = val.slice(0, LIMITS.MESSAGE_TEXT_MAX);
+    const reconciled = reconcileSyncedTextEdit(
+      val,
+      composerTokens,
+      effectiveNiqqud,
+      niqqudLookup,
+    );
+    const slicedManual = reconciled.manualText.slice(0, LIMITS.MESSAGE_TEXT_MAX);
     // Catch extreme live repeated-character bursts immediately (8+ identical chars in a row)
-    if (!isUserSuspended && sliced.length > manualText.length) {
-      const liveSpam = detectTextSpam(sliced, 'live');
+    if (!isUserSuspended && slicedManual.length > manualText.length) {
+      const liveSpam = detectTextSpam(slicedManual, 'live');
       if (liveSpam.isSpam) {
+        setComposerTokens(reconciled.tokens);
         setManualText('');
         const reason = `${liveSpam.reason} — המשתמש הושהה לדקה`;
         setSendError(reason);
@@ -1278,7 +1478,8 @@ export function WorkspaceShell({
         return;
       }
     }
-    setManualText(sliced);
+    setComposerTokens(reconciled.tokens);
+    setManualText(slicedManual);
     if (p2pStatus === 'connected') {
       const now = Date.now();
       if (now - lastTypingSentRef.current > 1200) {
@@ -1423,23 +1624,52 @@ export function WorkspaceShell({
 
   const participantsCount = activeRoom ? activeRoom.participantIds.length : 1;
 
+  const connectionSummaryLabel =
+    p2pStatus === 'connected'
+      ? effectiveNiqqud
+        ? 'חִבּוּר יָשִׁיר פָּעִיל'
+        : `רשת מקומית פעילה${latencyMs ? ` (${latencyMs}ms)` : ''}`
+      : isRoomPending
+        ? effectiveNiqqud
+          ? 'מַמְתִּין לְאִשּׁוּר מוֹרָה'
+          : 'ממתין לאישור מורה'
+        : activeRoom?.status === 'waiting'
+          ? effectiveNiqqud
+            ? 'מַמְתִּין לְחָבֵר'
+            : 'ממתין לחבר'
+          : isRoomClosed
+            ? effectiveNiqqud
+              ? 'שִׂיחָה סְגוּרָה'
+              : 'שיחה סגורה'
+            : activeRoom
+              ? effectiveNiqqud
+                ? 'חִבּוּר פָּעִיל'
+                : 'סנכרון חי פעיל'
+              : effectiveNiqqud
+                ? 'מוּכָן לְחִבּוּר'
+                : 'מוכן לחיבור';
+
   if (practiceOpen) {
     return (
       <PracticeWorkspace
         mode="member"
         defaultNiqqud={isStudent}
-        customSymbols={customSymbols}
+        customSymbols={combinedCustomSymbols}
+        userProfile={me}
+        userEmail={userEmail}
+        assignedDomains={myAssignedDomains}
         onBack={() => setPracticeOpen(false)}
+        onSignOut={handleSignOutClick}
       />
     );
   }
 
   return (
     <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
-      {/* Sleek Modern Single-Row Header */}
+      {/* Grouped Modern Header */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Start Zone: Menu + Brand */}
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Group 1: Menu + Brand */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <div className="flex items-center gap-0.5 shrink-0">
               <button
@@ -1465,171 +1695,69 @@ export function WorkspaceShell({
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
               />
               <span className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)] leading-normal">
-                {isStudent ? 'מְאַמֵּן תִּקְשׁוֹרֶת סְמָלִים' : 'מאמן תקשורת סמלים'}
+                {effectiveNiqqud ? 'מְאַמֵּן תִּקְשׁוֹרֶת סְמָלִים' : 'מאמן תקשורת סמלים'}
               </span>
             </div>
           </div>
 
-          {/* Center subtle connection context (desktop) */}
-          <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap">
-            {isStaff && (
-              <>
-                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px]">
-                  {me.role === 'super_admin' ? 'מנהל על' : 'מורה'}
-                </span>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            <span className="font-mono" dir="ltr">
-              {formatOrgAddress(me.orgHandle, me.domain)}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
-              <Wifi
-                className={`w-3.5 h-3.5 ${
-                  p2pStatus === 'connected' ? 'text-emerald-600' : 'text-slate-400'
-                }`}
-              />
-              {p2pStatus === 'connected'
-                ? isStudent
-                  ? 'חִבּוּר יָשִׁיר פָּעִיל'
-                  : `רשת מקומית פעילה${latencyMs ? ` (${latencyMs}ms)` : ''}`
-                : isRoomPending
-                  ? isStudent
-                    ? 'מַמְתִּין לְאִשּׁוּר מוֹרָה'
-                    : 'ממתין לאישור מורה'
-                  : activeRoom?.status === 'waiting'
-                    ? isStudent
-                      ? 'מַמְתִּין לְחָבֵר'
-                      : 'ממתין לחבר'
-                    : isRoomClosed
-                      ? isStudent
-                        ? 'שִׂיחָה סְגוּרָה'
-                        : 'שיחה סגורה'
-                      : activeRoom
-                        ? isStudent
-                          ? 'חִבּוּר פָּעִיל'
-                          : 'סנכרון חי פעיל'
-                        : isStudent
-                          ? 'מוּכָן לְחִבּוּר'
-                          : 'מוכן לחיבור'}
-            </span>
-          </div>
+          {/* Group 2: Prominent Practice <-> Chat Switcher */}
+          <ModeToggleSwitch
+            activeMode="chat"
+            useNiqqud={effectiveNiqqud}
+            onSelectPractice={() => setPracticeOpen(true)}
+          />
 
-          {/* End Zone: Clean Balanced Actions */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {isStaff && (
-              <div className="inline-flex items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminInitialTab(
-                      newFloodIncidentsCount > 0
-                        ? 'security'
-                        : newAlertsCount > 0
-                          ? 'alerts'
-                          : pendingTeacherRequestsCount > 0 && me.role === 'super_admin'
-                            ? 'teachers'
-                            : newFeedbackCount > 0 && me.role === 'super_admin'
-                              ? 'feedback'
-                              : 'approvals',
-                    );
-                    setAdminOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Shield className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">
-                    {me.role === 'super_admin' ? 'ניהול על' : 'ניהול ובקרה'}
-                  </span>
-                  {staffBadgeCount > 0 && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums">
-                      {staffBadgeCount}
-                    </span>
-                  )}
-                </button>
-                <InfoHelpButton
-                  topicId="admin-moderation"
-                  onOpenHelp={openHelp}
-                  label="הסבר על ניהול ובקרה"
-                  className="hidden lg:inline-flex"
-                />
-              </div>
-            )}
-
-            {isStaff && (
+          {/* Group 3 & 4: Utilities Group + Room Connect + Management & User Avatar */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Utilities & Accessibility Group */}
+            <div
+              role="group"
+              aria-label="כלי עזר ונגישות"
+              className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-slate-50 border border-slate-200/90 shrink-0"
+            >
               <button
                 type="button"
-                onClick={() => {
-                  setFeedbackSource('workspace');
-                  setFeedbackOpen(true);
-                }}
-                aria-label="משוב למפתח"
-                title="שליחת משוב למפתח (zoharrb@gmail.com)"
-                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-[#F5F1FC] hover:bg-[#ebe3f9] text-[#3B266B] font-semibold text-xs border border-[#DDD2F2] transition-colors cursor-pointer whitespace-nowrap"
+                onClick={() => setA11yOpen(true)}
+                aria-label="הגדרות נגישות, ניקוד ותצוגה"
+                title="נגישות, ניקוד והקראה"
+                className={`inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                  isFocusMode || a11ySettings.highContrast || a11ySettings.largeText
+                    ? 'bg-[#F0F7FC] text-[#173D5C]'
+                    : 'text-slate-700 hover:bg-white'
+                }`}
               >
-                <MessageSquarePlus className="w-3.5 h-3.5 text-[#6847B0] shrink-0" />
-                <span className="hidden xl:inline">משוב למפתח</span>
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#2571AD]" />
+                <span className="hidden lg:inline">{effectiveNiqqud ? 'נְגִישׁוּת' : 'נגישות'}</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => setPracticeOpen(true)}
-              aria-label="מסך אימון חופשי"
-              title={effectiveNiqqud ? 'מָסַךְ אִמּוּן חָפְשִׁי' : 'מסך אימון חופשי'}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] text-[#18442D] font-semibold text-xs border border-[#C5E4D3] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PenLine className="w-3.5 h-3.5 text-[#2B8255]" />
-              <span className="hidden lg:inline">
-                {effectiveNiqqud ? 'אִמּוּן' : 'אימון'}
-              </span>
-            </button>
+              {!isFocusMode && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleOpen(true)}
+                    aria-label="סדר יום ויזואלי"
+                    title="סדר יום (תחילה ← אחר כך)"
+                    className="hidden sm:inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-slate-700 hover:bg-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <CalendarClock className="w-3.5 h-3.5 text-[#2571AD]" />
+                    <span className="hidden xl:inline">{effectiveNiqqud ? 'סֵדֶר יוֹם' : 'סדר יום'}</span>
+                  </button>
 
-            <button
-              type="button"
-              onClick={() => setA11yOpen(true)}
-              aria-label="הגדרות נגישות, ניקוד ותצוגה"
-              title="נגישות, ניקוד והקראה"
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl font-semibold text-xs border transition-colors cursor-pointer whitespace-nowrap ${
-                isFocusMode || a11ySettings.highContrast || a11ySettings.largeText
-                  ? 'bg-[#F0F7FC] border-[#99C2E6] text-[#173D5C]'
-                  : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#2571AD]" />
-              <span className="hidden md:inline">{effectiveNiqqud ? 'נְגִישׁוּת' : 'נגישות'}</span>
-            </button>
+                  <button
+                    type="button"
+                    onClick={() => openHelp('getting-started')}
+                    aria-label="מדריך שימוש"
+                    title={effectiveNiqqud ? 'מַדְרִיךְ וְעֶזְרָה' : 'מדריך שימוש'}
+                    className="inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-slate-700 hover:bg-white hover:text-blue-700 font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                    <span className="hidden xl:inline">{effectiveNiqqud ? 'מַדְרִיךְ' : 'מדריך'}</span>
+                  </button>
 
-            {!isFocusMode && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => openHelp('getting-started')}
-                  aria-label="מדריך שימוש"
-                  title={effectiveNiqqud ? 'מַדְרִיךְ וְעֶזְרָה' : 'מדריך שימוש'}
-                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-semibold text-xs border border-slate-200 hover:border-blue-200 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                  <span className="hidden md:inline">{effectiveNiqqud ? 'מַדְרִיךְ' : 'מדריך'}</span>
-                </button>
+                  <PWAInstallButton compact />
+                </>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => setAboutOpen(true)}
-                  aria-label="אודות ופרטי מפתח"
-                  title={effectiveNiqqud ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}
-                  className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <HeartHandshake className="w-3.5 h-3.5 text-[#2B8255]" />
-                  <span className="hidden md:inline">{effectiveNiqqud ? 'אוֹדוֹת' : 'אודות'}</span>
-                </button>
-
-                <PWAInstallButton compact />
-              </>
-            )}
-
-            <div className="inline-flex items-center gap-0.5">
               <button
                 type="button"
                 aria-pressed={speechEnabled}
@@ -1639,10 +1767,10 @@ export function WorkspaceShell({
                   const next = toggleSpeech();
                   showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   speechEnabled
-                    ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#e3f3ea]'
-                    : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                    ? 'bg-[#EFF8F3] text-[#18442D] hover:bg-[#dff2e7]'
+                    : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
                 }`}
               >
                 {speechEnabled ? (
@@ -1650,66 +1778,100 @@ export function WorkspaceShell({
                 ) : (
                   <VolumeX className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span>
+                <span className="hidden md:inline">
                   {speechEnabled
                     ? effectiveNiqqud
-                      ? 'הַקְרָאָה פְּעִילָה'
-                      : 'הקראה פעילה'
+                      ? 'הַקְרָאָה'
+                      : 'הקראה'
                     : effectiveNiqqud
                       ? 'כָּבוּי'
                       : 'כבוי'}
                 </span>
               </button>
-              <InfoHelpButton
-                topicId="speech"
-                onOpenHelp={openHelp}
-                label="הסבר על הקראה קולית"
-                className="hidden lg:inline-flex"
-              />
             </div>
 
-            <div className="hidden md:inline-flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => void handleCopyInviteLink()}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Link2 className="w-3.5 h-3.5" />
-                {isStudent ? 'קִשּׁוּר' : 'העתק קישור'}
-              </button>
-              <InfoHelpButton
-                topicId="invite-link"
-                onOpenHelp={openHelp}
-                label="הסבר על העתקת קישור"
-                className="hidden xl:inline-flex"
-              />
-            </div>
-
-            <div className="inline-flex items-center gap-0.5">
+            {/* Room Connection CTA */}
+            <div className="inline-flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => handleOpenModal('code')}
-                className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
               >
-                {isStudent ? 'חִבּוּר' : 'חיבור לחדר'}
+                {effectiveNiqqud ? 'חִבּוּר' : 'חיבור לחדר'}
               </button>
               <InfoHelpButton
                 topicId="connect-room"
                 onOpenHelp={openHelp}
                 label="הסבר על חיבור לחדר"
-                className="hidden lg:inline-flex"
+                className="hidden xl:inline-flex"
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleSignOutClick}
-              title={isStudent ? 'יְצִיאָה' : 'התנתק (סוגר שיחות פעילות)'}
-              aria-label="התנתק מהמערכת"
-              className="w-8 h-8 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            {/* Dynamic-Role Management Dropdown + User Avatar Details */}
+            <ManagementMenuButton
+              role={me.role}
+              useNiqqud={effectiveNiqqud}
+              staffBadgeCount={staffBadgeCount}
+              onOpenAdmin={
+                isStaff
+                  ? () => {
+                      setAdminInitialTab(
+                        newFloodIncidentsCount > 0
+                          ? 'security'
+                          : newAlertsCount > 0
+                            ? 'alerts'
+                            : pendingTeacherRequestsCount > 0 && me.role === 'super_admin'
+                              ? 'teachers'
+                              : newFeedbackCount > 0 && me.role === 'super_admin'
+                                ? 'feedback'
+                                : 'approvals',
+                      );
+                      setAdminOpen(true);
+                    }
+                  : undefined
+              }
+              onOpenRepository={!isFocusMode ? () => setRepoOpen(true) : undefined}
+              onCopyInviteLink={() => void handleCopyInviteLink()}
+              onOpenFeedback={
+                isStaff
+                  ? () => {
+                      setFeedbackSource('workspace');
+                      setFeedbackOpen(true);
+                    }
+                  : undefined
+              }
+              onOpenAbout={!isFocusMode ? () => setAboutOpen(true) : undefined}
+              onOpenJoinRequest={
+                isStudent && !isFocusMode ? () => setTeacherReqOpen(true) : undefined
+              }
+            />
+
+            <UserAvatarDetailsButton
+              displayName={me.displayName}
+              role={me.role}
+              userEmail={userEmail}
+              orgAddress={formatOrgAddress(me.orgHandle, me.domain)}
+              stationLabel={me.stationLabel}
+              uid={me.uid}
+              assignedDomains={myAssignedDomains}
+              connectionSummary={connectionSummaryLabel}
+              useNiqqud={effectiveNiqqud}
+              onEditStation={() => {
+                setRoomsDrawerOpen(true);
+                setEditingStation(true);
+              }}
+              onSignOut={handleSignOutClick}
+            />
+
+            {activeRoom && (
+              <SafeExitButton
+                isStudent={isStudent}
+                canEndAndWipe={canManageHost && !isRoomClosed}
+                useNiqqud={effectiveNiqqud}
+                onLeave={() => void handleLeaveRoomView()}
+                onEndAndWipe={() => void handleCloseAndWipeActiveRoom()}
+              />
+            )}
           </div>
         </div>
       </header>
@@ -1787,32 +1949,71 @@ export function WorkspaceShell({
         </div>
       )}
 
-      {/* Main Balanced Workspace Grid */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-6 lg:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 lg:gap-8 xl:gap-10 2xl:gap-12 items-start">
-        {/* Conversation & Sentence Builder Column */}
+      <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 pt-3 sm:pt-4">
+        <RegulationBreakBar
+          useNiqqud={effectiveNiqqud}
+          onTriggerUrgent={(spokenText, displayWord, emoji) => {
+            speak(spokenText, true);
+            if (
+              activeRoom &&
+              canSendInRoom &&
+              e2eeReady &&
+              aesKey &&
+              !isGatewayBlockedForMe &&
+              !isUserSuspended &&
+              !isCooldownActive
+            ) {
+              const mode = p2pStatus === 'connected' ? 'lan_p2p' : 'cloud';
+              void sendRoomMessage(activeRoom.roomId, me, aesKey, spokenText, mode, [
+                { word: displayWord, emoji },
+              ])
+                .then(() => showToast(`נשלח: ${spokenText}`))
+                .catch(() => {
+                  setComposerTokens((prev) =>
+                    prev.length >= LIMITS.TOKEN_COUNT_MAX ? prev : [...prev, { word: displayWord, emoji }],
+                  );
+                  showToast(spokenText);
+                });
+            } else {
+              setComposerTokens((prev) =>
+                prev.length >= LIMITS.TOKEN_COUNT_MAX ? prev : [...prev, { word: displayWord, emoji }],
+              );
+              showToast(spokenText);
+            }
+          }}
+          onOpenSchedule={() => setScheduleOpen(true)}
+        />
+      </div>
+
+      {/* Main Balanced Workspace Grid — Full-Height 30-35% Right Chat / 65-70% Left Composer + Symbol Board */}
+      <main className="flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 flex flex-col lg:flex-row gap-3 sm:gap-4 items-stretch lg:min-h-[calc(100vh-148px)]">
+        {/* Right Narrow Chat Panel (30-35% in RTL) */}
         <section
-          className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden"
+          className="w-full lg:w-[32%] lg:min-w-[300px] lg:max-w-[420px] bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden shrink-0"
           aria-label="חלון שיחה"
         >
-          {/* Calm Conversation Header (replaces loud animated banner) */}
-          <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
-            <div className="min-w-0 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#F0F7FC] border border-[#CFE3F3] text-[#2571AD] flex items-center justify-center shrink-0">
+          {/* Calm Conversation Header with compact lock + participants meta (CHG-011/014) */}
+          <div className="px-3.5 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+            <div className="min-w-0 flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-[#F0F7FC] border border-[#CFE3F3] text-[#2571AD] flex items-center justify-center shrink-0">
                 {activeRoom?.type === 'lan_pair' ? (
-                  <Monitor className="w-[18px] h-[18px]" strokeWidth={1.9} />
+                  <Monitor className="w-4 h-4" strokeWidth={2} />
                 ) : (
-                  <MessageSquare className="w-[18px] h-[18px]" strokeWidth={1.9} />
+                  <MessageSquare className="w-4 h-4" strokeWidth={2} />
                 )}
               </div>
               <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate leading-normal">
+                <h1 className="text-sm font-bold text-slate-900 truncate leading-normal">
                   {activeRoom
-                    ? peerMember?.displayName || activeRoom.title
+                    ? (peerMember?.displayName || activeRoom.title || '').replace(
+                        /^עמדת\s+עמדת(\s|$)/,
+                        'עמדת$1',
+                      )
                     : isStudent
                       ? 'חֶדֶר שִׂיחָה'
                       : 'חדר שיחה'}
                 </h1>
-                <div className="text-xs text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
+                <div className="text-[11px] text-slate-500 truncate mt-0.5 flex items-center gap-1.5">
                   {activeRoom ? (
                     <>
                       <span>
@@ -1988,9 +2189,9 @@ export function WorkspaceShell({
             </div>
           )}
 
-          {/* Messages Stream */}
+          {/* Messages Stream — flex-1, no unnecessary scrollbar when empty (CHG-012) */}
           <div
-            className="workspace-scroll p-3.5 sm:p-4 space-y-3.5 h-[280px] sm:h-[360px] lg:h-[440px] overflow-y-auto bg-[#FAFBFD]"
+            className="flex-1 workspace-scroll p-3.5 space-y-3 min-h-[200px] overflow-y-auto bg-[#FAFBFD]"
             aria-live="polite"
           >
             {!activeRoom ? (
@@ -2150,8 +2351,17 @@ export function WorkspaceShell({
                 </p>
               </div>
             ) : (
-              messages.map((msg) => {
+              messages.map((msg, msgIdx) => {
                 const isSelf = msg.senderId === me.uid;
+                const isLatestPeerMsg =
+                  !isSelf &&
+                  msgIdx ===
+                    (() => {
+                      for (let k = messages.length - 1; k >= 0; k--) {
+                        if (messages[k].senderId !== me.uid) return k;
+                      }
+                      return -1;
+                    })();
                 const tokens =
                   Array.isArray(msg.tokens) && msg.tokens.length > 0
                     ? msg.tokens
@@ -2163,10 +2373,12 @@ export function WorkspaceShell({
                     className={`group flex flex-col ${isSelf ? 'items-start' : 'items-end'}`}
                   >
                     <div
-                      className={`max-w-[92%] rounded-2xl px-3.5 py-3 border ${
+                      className={`max-w-[94%] rounded-2xl px-3.5 py-3 border ${
                         isSelf
                           ? 'bg-white border-blue-200/90 text-slate-900 shadow-[0_1px_2px_rgba(37,99,235,0.06)]'
-                          : 'bg-white border-slate-200 text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
+                          : isLatestPeerMsg
+                            ? 'bg-[#ECF8F1] border-[#6FC096] ring-1 ring-[#6FC096]/40 text-slate-900 shadow-sm'
+                            : 'bg-white border-slate-200 text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-4 mb-2 text-[11px] text-slate-500">
@@ -2201,7 +2413,7 @@ export function WorkspaceShell({
                                       className="w-4 h-4"
                                     />
                                   </span>
-                                    <span>{getDisplayWord(tok.word, isStudent)}</span>
+                                    <span>{getDisplayWord(tok.word, effectiveNiqqud, niqqudLookup)}</span>
                                 </span>
                               );
                             })}
@@ -2210,7 +2422,7 @@ export function WorkspaceShell({
                           {/* Clean sentence line + subtle actions */}
                           <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
                             <span className="text-sm font-medium text-slate-800 leading-relaxed">
-                              {getDisplaySentence(msg.text, isStudent)}
+                              {getDisplaySentence(msg.text, effectiveNiqqud, niqqudLookup)}
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
                               <button
@@ -2243,10 +2455,73 @@ export function WorkspaceShell({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Balanced Sentence Builder & Composer */}
+          {/* One-tap Quick Chat Replies Bar (CHG-016) */}
+          <QuickChatRepliesBar
+            useNiqqud={effectiveNiqqud}
+            disabled={!canSendInRoom || !e2eeReady || isGatewayBlockedForMe || isUserSuspended}
+            onSelectReply={(phrase, emoji) => {
+              if (
+                activeRoom &&
+                canSendInRoom &&
+                e2eeReady &&
+                aesKey &&
+                !isGatewayBlockedForMe &&
+                !isUserSuspended &&
+                !isCooldownActive
+              ) {
+                const mode = p2pStatus === 'connected' ? 'lan_p2p' : 'cloud';
+                void sendRoomMessage(activeRoom.roomId, me, aesKey, phrase, mode, [
+                  { word: phrase, emoji },
+                ]).catch((err) =>
+                  showToast(err instanceof Error ? err.message : 'שגיאה בשליחת תגובה מהירה'),
+                );
+              } else {
+                speak(phrase, true);
+              }
+            }}
+          />
+
+          {/* Zoom / Google Meet-style Conversation Control Bar (exit moved to top header corner CHG-003) */}
+          {activeRoom && (
+            <MeetingControlBar
+              room={activeRoom}
+              isStudent={isStudent}
+              canManageHost={canManageHost}
+              canRaiseHand={activeRoom.status === 'active' && Boolean(myMember)}
+              hideExitButton
+              speechEnabled={speechEnabled}
+              myHandRaised={myHandRaised}
+              raisedHandsCount={raisedMembers.length}
+              participantsCount={participantsCount}
+              chatPaused={isChatPaused}
+              onToggleSpeech={() => {
+                const next = toggleSpeech();
+                showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית הושתקה');
+              }}
+              onToggleHand={() => void handleToggleMyHand()}
+              onOpenDrawerTab={handleOpenDrawerTab}
+              onCopyCode={() => void handleCopyWaitCode()}
+              onCopyInviteLink={() => void handleCopyInviteLink()}
+              onToggleChatPaused={() => void handleToggleChatPaused()}
+              onLeaveRoom={() => void handleLeaveRoomView()}
+              onEndAndWipeRoom={() => void handleCloseAndWipeActiveRoom()}
+            />
+          )}
+        </section>
+
+        {/* Left Main Stage (65-70% in RTL): Unified Hybrid Composer ABOVE Symbol Board (CHG-001/002/006) */}
+        <div className="flex-1 min-w-0 flex flex-col gap-3">
+          {/* Unified Hybrid Sentence Builder & Composer */}
           <form
-            onSubmit={handleComposerSubmit}
-            className="p-4 border-t border-slate-100 bg-white space-y-3"
+            onSubmit={(e) => {
+              if (!canSendInRoom) {
+                e.preventDefault();
+                handleSpeakComposer();
+                return;
+              }
+              void handleComposerSubmit(e);
+            }}
+            className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-3 sm:p-4 space-y-2.5 shrink-0"
           >
             {activeRoom && activeRoom.status === 'active' && isChatPaused && (
               <div
@@ -2274,77 +2549,76 @@ export function WorkspaceShell({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-slate-700 leading-normal">
-                  {isStudent ? 'הַמִּשְׁפָּט שֶׁלִּי' : 'המשפט שלי'}
+            {/* CHG-013 / PRIN-05: Never lock user's local voice when session is closed */}
+            {(!activeRoom || isRoomClosed) && (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Volume2 className="w-3.5 h-3.5 text-[#2B8255] shrink-0" />
+                  {isRoomClosed
+                    ? effectiveNiqqud
+                      ? 'הַשִּׂיחָה סְגוּרָה — אֶפְשָׁר לְהַמְשִׁיךְ לְהַרְכִּיב וּלְהַקְרִיא בְּקוֹל'
+                      : 'השיחה סגורה — אפשר להמשיך להרכיב משפטים ולהקריא בקול'
+                    : effectiveNiqqud
+                      ? 'לְלֹא שִׂיחָה פְּעִילָה — הַכַּפְתּוֹר הָרָאשִׁי מַקְרִיא בְּקוֹל'
+                      : 'ללא שיחה פתוחה — הכפתור הראשי מקריא בקול במכשיר'}
                 </span>
-                <InfoHelpButton
-                  topicId="sentence-builder"
-                  onOpenHelp={openHelp}
-                  label="הסבר על בניית משפט"
-                />
               </div>
-              <button
-                type="button"
-                onClick={handleSpeakComposer}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer transition-colors"
-              >
-                <Volume2 className="w-3.5 h-3.5" />
-                {isStudent ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}
-              </button>
-            </div>
+            )}
 
-            <div className="min-h-[60px] p-2 rounded-xl bg-slate-50 border border-dashed border-slate-300 flex flex-wrap items-center gap-1.5">
-              {composerTokens.length === 0 ? (
-                <span className="text-xs text-slate-400 px-1.5 leading-relaxed">
-                  {isStudent
-                    ? 'בָּחֲרוּ סְמָלִים מֵהַלּוּחַ כְּדֵי לְהַרְכִּיב מִשְׁפָּט...'
-                    : 'בחרו סמלים מהלוח כדי להרכיב משפט...'}
-                </span>
-              ) : (
-                composerTokens.map((tok, idx) => {
-                  const style = resolveChipStyle(tok.word);
-                  return (
-                    <button
-                      key={`comp-${idx}-${tok.word}`}
-                      type="button"
-                      title={isStudent ? 'לַחֲצוּ לְהָסִיר' : 'לחץ להסרה'}
-                      onClick={() =>
-                        setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-semibold leading-normal cursor-pointer transition-colors hover:opacity-85 ${style.chipClass}`}
-                    >
-                      <span className={style.iconTintClass}>
-                        <AacPictogram iconId={resolveIconId(tok.word)} className="w-4 h-4" />
-                      </span>
-                      <span>{getDisplayWord(tok.word, isStudent)}</span>
-                      <span className="text-[10px] opacity-60">✕</span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+            <ComposerSentenceTray
+              tokens={composerTokens}
+              useNiqqud={effectiveNiqqud}
+              niqqudLookup={niqqudLookup}
+              disabled={isChatPausedForMe}
+              emptyPlaceholder={
+                effectiveNiqqud
+                  ? 'בָּחֲרוּ סְמָלִים מֵהַלּוּחַ אוֹ הַקְלִידוּ מִלָּה...'
+                  : 'בחרו סמלים מהלוח או הקלידו כאן באותה שורה...'
+              }
+              onReorder={(from, to) =>
+                setComposerTokens((prev) => reorderComposerTokens(prev, from, to))
+              }
+              onRemove={(idx) =>
+                setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
+              }
+              onSpeakToken={(word) => speak(word, true)}
+              inlineInput={{
+                inputRef: manualInputRef,
+                value: syncedTextInputValue,
+                disabled: isChatPausedForMe,
+                maxLength: LIMITS.MESSAGE_TEXT_MAX,
+                placeholder: isRoomPending
+                  ? effectiveNiqqud
+                    ? 'מַמְתִּין לְאִשּׁוּר מוֹרָה (אֶפְשָׁר לְהַקְרִיא)...'
+                    : 'ממתין לאישור מורה (אפשר להרכיב ולהקריא)...'
+                  : isChatPausedForMe
+                    ? effectiveNiqqud
+                      ? 'הַכְּתִיבָה מוּקְפֵּאת כָּרֶגַע...'
+                      : 'הכתיבה מוקפאת זמנית על ידי המארח...'
+                    : effectiveNiqqud
+                      ? 'אוֹ הַקְלִידוּ מִלָּה...'
+                      : 'הקלידו מילה חופשית...',
+                ariaLabel: 'שורת המשפט והקלדה חופשית',
+                onChange: handleManualChange,
+                onKeyDown: handleManualKeyDown,
+              }}
+            />
 
-            {canSendInRoom && (
+            {!isChatPausedForMe && (
               <SentenceSuggestionBar
                 suggestions={sentenceSuggestions}
                 useNiqqud={effectiveNiqqud}
-                disabled={!canSendInRoom}
+                disabled={isChatPausedForMe}
                 isPrefixMode={isPrefixTyping}
                 canResetHabits={canResetHabits}
+                speakOnFocus={a11ySettings.speakSuggestionOnFocus}
+                onPreviewSpeak={(word) => speak(word, true)}
                 onOpenHelp={openHelp}
                 onSelect={(sug: SentenceSuggestion) => {
-                  setSendError(null);
                   if (sug.mode === 'complete') {
-                    setManualText((prev) => {
-                      const trimmedEnd = prev.trimEnd();
-                      const lastSpace = trimmedEnd.lastIndexOf(' ');
-                      const prefix = lastSpace >= 0 ? `${trimmedEnd.slice(0, lastSpace + 1)}` : '';
-                      return `${prefix}${sug.word} `;
-                    });
-                    speak(sug.word);
+                    applyCompleteSuggestion(sug);
                   } else {
+                    setSendError(null);
                     setComposerTokens((prev) => {
                       if (prev.length >= LIMITS.TOKEN_COUNT_MAX) return prev;
                       return [...prev, { word: sug.word, emoji: sug.emoji }];
@@ -2362,48 +2636,6 @@ export function WorkspaceShell({
               />
             )}
 
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-                <span>
-                  {isStudent
-                    ? 'כְּתִיבָה בְּמִקְלֶדֶת (אֶפְשָׁר לְהַקְלִיד מִלָּה)'
-                    : 'הקלדה חופשית (שילוב סמלים וכתיבה)'}
-                </span>
-                <InfoHelpButton
-                  topicId="free-typing"
-                  onOpenHelp={openHelp}
-                  label="הסבר על כתיבה חופשית"
-                />
-              </div>
-              <input
-                type="text"
-                value={manualText}
-                disabled={!canSendInRoom}
-                onChange={(e) => handleManualChange(e.target.value)}
-                onKeyDown={handleManualKeyDown}
-                maxLength={LIMITS.MESSAGE_TEXT_MAX}
-                placeholder={
-                  isRoomPending
-                    ? isStudent
-                      ? 'הַכְּתִיבָה תִּפָּתַח אַחֲרֵי אִשּׁוּר מוֹרָה...'
-                      : 'ההקלדה תיפתח לאחר אישור מורה...'
-                    : isRoomClosed
-                      ? isStudent
-                        ? 'הַשִּׂיחָה סְגוּרָה'
-                        : 'השיחה סגורה והתוכן נמחק'
-                      : isChatPausedForMe
-                        ? isStudent
-                          ? 'הַכְּתִיבָה מוּקְפֵּאת כָּרֶגַע...'
-                          : 'הכתיבה מוקפאת זמנית על ידי המארח...'
-                        : isStudent
-                          ? 'אוֹ הַקְלִידוּ מִלָּה / מִשְׁפָּט...'
-                          : 'או הקלידו מילה / משפט חופשי...'
-                }
-                aria-label="הקלדה ידנית של הודעה"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 disabled:bg-slate-50"
-              />
-            </div>
-
             {sendError && (
               <div
                 role="alert"
@@ -2414,122 +2646,130 @@ export function WorkspaceShell({
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={handleUndoToken}
-                  disabled={composerTokens.length === 0}
-                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <Delete className="w-4 h-4 -scale-x-100 shrink-0 text-slate-600" />
-                  <span>{isStudent ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}</span>
-                </button>
+            {/* Motor-Safe Action Row (CHG-004/005/013): Clear All far right with Undo · Delete · Speak · Send/Speak */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleClearComposer}
                   disabled={composerTokens.length === 0 && !manualText}
-                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl bg-slate-50 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 disabled:opacity-45 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-slate-50 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 disabled:opacity-40 text-slate-600 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   <Trash2 className="w-4 h-4 shrink-0" />
                   <span>{isStudent ? 'נַקֵּה הַכֹּל' : 'נקה הכל'}</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={
-                    !canSendInRoom ||
-                    !e2eeReady ||
-                    sending ||
-                    isGatewayBlockedForMe ||
-                    isUserSuspended ||
-                    (composerTokens.length === 0 && !manualText.trim())
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white font-semibold text-xs sm:text-sm cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  {isUserSuspended
-                    ? isStudent
-                      ? `מֻשְׁהֶה (${formatCountdown(cooldownStatus.suspendedRemainingMs)})`
-                      : `מושהה (${formatCountdown(cooldownStatus.suspendedRemainingMs)})`
-                    : isCooldownActive
-                      ? isStudent
-                        ? `הַמְתֵּן ${formatCountdown(cooldownStatus.cooldownRemainingMs)}`
-                        : `המתן ${formatCountdown(cooldownStatus.cooldownRemainingMs)}`
-                      : isStudent
-                        ? 'שְׁלַח'
-                        : 'שלח'}
-                  <Send className="w-3.5 h-3.5 -scale-x-100 shrink-0" />
-                </button>
+
+                {clearedBackup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setComposerTokens(clearedBackup.tokens);
+                      setManualText(clearedBackup.manualText);
+                      setClearedBackup(null);
+                    }}
+                    className="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    <span>{effectiveNiqqud ? 'בַּטֵּל מְחִיקָה' : 'בטל'}</span>
+                  </button>
+                )}
               </div>
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-400 pt-0.5">
-                <span className="text-center leading-relaxed">
-                  {canSendInRoom && !e2eeReady
-                    ? isStudent
-                      ? 'מַמְתִּין לַחִבּוּר הַשֵּׁנִי...'
-                      : 'ממתין שהמשתתף השני יפתח את החדר להחלפת מפתחות הצפנה...'
-                    : isStudent
-                      ? 'הַשִּׂיחָה מוּגֶנֶת וְנִמְחֶקֶת בַּסּוֹף'
-                      : 'הודעות מוצפנות מקצה לקצה (AES-256-GCM) · התוכן נמחק לצמיתות בסגירת השיחה'}
-                </span>
-                <InfoHelpButton
-                  topicId="composer-actions"
-                  onOpenHelp={openHelp}
-                  label="הסבר על כפתורי השליחה והמחיקה"
-                />
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleUndoToken}
+                  disabled={composerTokens.length === 0 && !manualText.trim()}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Delete className="w-4 h-4 -scale-x-100 shrink-0 text-slate-600" />
+                  <span>{effectiveNiqqud ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}</span>
+                </button>
+
+                {canSendInRoom ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSpeakComposer}
+                      disabled={composerTokens.length === 0 && !manualText.trim()}
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] disabled:opacity-40 text-[#18442D] font-bold text-xs sm:text-sm border border-[#C5E4D3] cursor-pointer transition-colors whitespace-nowrap"
+                    >
+                      <Volume2 className="w-4 h-4 shrink-0" />
+                      <span>{isStudent ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={
+                        !e2eeReady ||
+                        sending ||
+                        isGatewayBlockedForMe ||
+                        isUserSuspended ||
+                        (composerTokens.length === 0 && !manualText.trim())
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-sm cursor-pointer transition-colors whitespace-nowrap shadow-xs"
+                    >
+                      {isUserSuspended
+                        ? isStudent
+                          ? `מֻשְׁהֶה (${formatCountdown(cooldownStatus.suspendedRemainingMs)})`
+                          : `מושהה (${formatCountdown(cooldownStatus.suspendedRemainingMs)})`
+                        : isCooldownActive
+                          ? isStudent
+                            ? `הַמְתֵּן ${formatCountdown(cooldownStatus.cooldownRemainingMs)}`
+                            : `המתן ${formatCountdown(cooldownStatus.cooldownRemainingMs)}`
+                          : isStudent
+                            ? 'שְׁלַח'
+                            : 'שלח'}
+                      <Send className="w-4 h-4 -scale-x-100 shrink-0" />
+                    </button>
+                  </>
+                ) : (
+                  /* CHG-013 / PRIN-05: Primary action automatically becomes Speak when chat is closed/not active */
+                  <button
+                    type="button"
+                    onClick={handleSpeakComposer}
+                    disabled={composerTokens.length === 0 && !manualText.trim()}
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-sm cursor-pointer transition-colors whitespace-nowrap shadow-xs"
+                  >
+                    <Volume2 className="w-4 h-4 shrink-0" />
+                    <span>{isStudent ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}</span>
+                  </button>
+                )}
               </div>
             </div>
           </form>
 
-          {/* Zoom / Google Meet-style Conversation Control Bar */}
-          {activeRoom && (
-            <MeetingControlBar
-              room={activeRoom}
-              isStudent={isStudent}
-              canManageHost={canManageHost}
-              canRaiseHand={activeRoom.status === 'active' && Boolean(myMember)}
-              speechEnabled={speechEnabled}
-              myHandRaised={myHandRaised}
-              raisedHandsCount={raisedMembers.length}
-              participantsCount={participantsCount}
-              chatPaused={isChatPaused}
-              onToggleSpeech={() => {
-                const next = toggleSpeech();
-                showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית הושתקה');
-              }}
-              onToggleHand={() => void handleToggleMyHand()}
-              onOpenDrawerTab={handleOpenDrawerTab}
-              onCopyCode={() => void handleCopyWaitCode()}
-              onCopyInviteLink={() => void handleCopyInviteLink()}
-              onToggleChatPaused={() => void handleToggleChatPaused()}
-              onLeaveRoom={() => void handleLeaveRoomView()}
-              onEndAndWipeRoom={() => void handleCloseAndWipeActiveRoom()}
+          {/* Modern Symbol Library with Fixed Right Vertical Categories & PIN Menu (CHG-007/009/017/020) */}
+          <div className="flex-1 min-h-0 flex flex-col">
+            <SymbolBoard
+              boardMode="messenger"
+              onSelectSymbol={handleSelectSymbol}
+              onPreviewSpeak={(word) => speak(word, true)}
+              onSelectFamily={(label) => speak(label)}
+              onOpenHelp={openHelp}
+              onOpenTemplates={() => setTemplatesOpen(true)}
+              onOpenAddCustom={isStaff ? () => setCustomSymOpen(true) : undefined}
+              onDeleteCustom={
+                isStaff
+                  ? (symbolId) => {
+                      if (symbolId.startsWith('repo_')) {
+                        showToast('סמלים מהמאגר מנוהלים מתוך איזור המאגר');
+                        return;
+                      }
+                      void deleteCustomSymbol(symbolId)
+                        .then(() => showToast('הסמל האישי הוסר'))
+                        .catch((err) =>
+                          showToast(err instanceof Error ? err.message : 'שגיאה במחיקת הסמל'),
+                        );
+                    }
+                  : undefined
+              }
+              customSymbols={combinedCustomSymbols}
+              isStaff={isStaff}
+              useNiqqud={effectiveNiqqud}
+              disabled={isChatPausedForMe}
             />
-          )}
-        </section>
-
-        {/* Modern Symbol Library Column */}
-        <div className="lg:col-span-7">
-          <SymbolBoard
-            onSelectSymbol={handleSelectSymbol}
-            onSelectFamily={(label) => speak(label)}
-            onOpenHelp={openHelp}
-            onOpenTemplates={() => setTemplatesOpen(true)}
-            onOpenAddCustom={isStaff ? () => setCustomSymOpen(true) : undefined}
-            onDeleteCustom={
-              isStaff
-                ? (symbolId) => {
-                    void deleteCustomSymbol(symbolId)
-                      .then(() => showToast('הסמל האישי הוסר'))
-                      .catch((err) =>
-                        showToast(err instanceof Error ? err.message : 'שגיאה במחיקת הסמל'),
-                      );
-                  }
-                : undefined
-            }
-            customSymbols={customSymbols}
-            isStaff={isStaff}
-            useNiqqud={effectiveNiqqud}
-            disabled={!canSendInRoom}
-          />
+          </div>
         </div>
       </main>
 
@@ -2545,7 +2785,7 @@ export function WorkspaceShell({
                   onClick={() => setTeacherReqOpen(true)}
                   className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
                 >
-                  בקשת גישה למורים
+                  בקשת הצטרפות לצוות ומאגר
                 </button>
                 <span aria-hidden="true">·</span>
               </>
@@ -2862,6 +3102,10 @@ export function WorkspaceShell({
             setAdminOpen(false);
           }}
           onOpenRoom={(roomId) => setActiveRoomId(roomId)}
+          onOpenRepository={() => {
+            setAdminOpen(false);
+            setRepoOpen(true);
+          }}
           onNotify={showToast}
         />
       )}
@@ -2972,10 +3216,11 @@ export function WorkspaceShell({
         onCreated={(word) => showToast(`הסמל "${word}" נוסף ללוח של הדומיין שלך`)}
       />
 
-      {/* Ready-made Lesson Phrase Templates */}
+      {/* Ready-made Lesson Phrase Templates, Social Scripts & Context Boards */}
       <LessonTemplatesModal
         open={templatesOpen}
         useNiqqud={effectiveNiqqud}
+        extraPhrases={repoExtraTemplatePhrases}
         onClose={() => setTemplatesOpen(false)}
         onSelectPhrase={(phrase, emoji) => {
           setSendError(null);
@@ -2990,6 +3235,82 @@ export function WorkspaceShell({
           speak(phrase);
         }}
         onSpeakPhrase={(phrase) => speak(phrase, true)}
+      />
+
+      {/* Visual Schedule (First-Then + Calm Countdown Timer) */}
+      <VisualScheduleModal
+        open={scheduleOpen}
+        useNiqqud={effectiveNiqqud}
+        onClose={() => setScheduleOpen(false)}
+        onSpeakText={(txt) => speak(txt, true)}
+      />
+
+      {/* Repository & Roles Portal (Cloud Firestore) */}
+      <RepositoryPortalModal
+        open={repoOpen}
+        mode="cloud"
+        currentRole={me.role}
+        currentUserUid={me.uid}
+        assignedDomains={myAssignedDomains}
+        contributions={repoContributions.map((c) => ({
+          id: c.id,
+          kind: c.kind,
+          domainId: c.domainId,
+          title: c.title,
+          niqqudText: c.niqqudText,
+          emoji: c.emoji,
+          familyId: c.familyId,
+          notes: c.notes,
+          authorName: c.authorName,
+          authorUid: c.authorUid,
+          status: c.status,
+          reviewerNote: c.reviewerNote,
+        }))}
+        roles={repoRoles.map((r) => ({
+          id: r.emailHash,
+          email: r.email,
+          displayName: r.displayName,
+          role: r.role,
+          domains: r.domains,
+        }))}
+        joinRequests={repoJoinRequests.map((req) => ({
+          id: req.emailHash,
+          email: req.email,
+          fullName: req.fullName,
+          schoolName: req.schoolName,
+          requestedRole: req.requestedRole || 'teacher',
+          requestedDomains: req.requestedDomains || [],
+          notes: req.notes,
+          status: req.status,
+        }))}
+        onClose={() => setRepoOpen(false)}
+        onNotify={showToast}
+        onSubmitContribution={async (input) => {
+          await submitRepositoryContribution(me, userEmail, input);
+        }}
+        onReviewContribution={async (id, status) => {
+          await reviewRepositoryContribution(me, id, status);
+        }}
+        onDeleteContribution={async (id) => {
+          await deleteRepositoryContribution(id);
+        }}
+        onSaveRole={async (input) => {
+          await saveRepositoryRole(me, input);
+        }}
+        onRemoveRole={async (id) => {
+          await removeRepositoryRole(id);
+        }}
+        onApproveRequest={async (id) => {
+          const req = repoJoinRequests.find((r) => r.emailHash === id);
+          if (req) await approveRoleRequest(me, req);
+        }}
+        onRejectRequest={async (id) => {
+          await rejectTeacherRequest(me, id);
+        }}
+        onOpenRequestModal={() => {
+          setRepoOpen(false);
+          setTeacherReqOpen(true);
+        }}
       />
 
       {/* Clean subtle toast */}

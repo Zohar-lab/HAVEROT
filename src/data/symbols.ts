@@ -6,6 +6,10 @@ export interface SymbolItem {
   emoji: string;
   /** Modern vector pictogram identifier rendered via <AacPictogram /> */
   iconId: string;
+  /** Optional semantic color overrides for individual symbols (e.g. emotions differentiation) */
+  cardClass?: string;
+  iconTintClass?: string;
+  chipClass?: string;
 }
 
 export interface SymbolFamily {
@@ -54,16 +58,86 @@ export const SYMBOL_FAMILIES: SymbolFamily[] = [
     tabDotColor: 'bg-[#2571AD]',
     chipClass: 'bg-[#F0F7FC] border-[#CFE3F3] text-[#173D5C]',
     symbols: [
-      { word: 'שמח', emoji: '😊', iconId: 'face_happy' },
-      { word: 'עצוב', emoji: '😢', iconId: 'face_sad' },
-      { word: 'כועס', emoji: '😠', iconId: 'face_angry' },
-      { word: 'עייף', emoji: '🥱', iconId: 'face_tired' },
-      { word: 'מפחד', emoji: '😨', iconId: 'face_scared' },
-      { word: 'מתרגש', emoji: '🤩', iconId: 'face_excited' },
-      { word: 'מבולבל', emoji: '😕', iconId: 'face_confused' },
-      { word: 'רגוע', emoji: '😌', iconId: 'face_calm' },
-      { word: 'גאה', emoji: '🥹', iconId: 'face_happy' },
-      { word: 'משעמם לי', emoji: '😐', iconId: 'face_tired' },
+      {
+        word: 'שמח',
+        emoji: '😊',
+        iconId: 'face_happy',
+        cardClass: 'bg-[#FEF9E1] border-[#F0D975] hover:border-[#D9B428] text-[#5C4408]',
+        iconTintClass: 'text-[#B8860B]',
+        chipClass: 'bg-[#FEF9E1] border-[#F0D975] text-[#5C4408]',
+      },
+      {
+        word: 'עצוב',
+        emoji: '😢',
+        iconId: 'face_sad',
+        cardClass: 'bg-[#EBF4FC] border-[#B4D4EF] hover:border-[#5D9FD6] text-[#153A5C]',
+        iconTintClass: 'text-[#1E6BA8]',
+        chipClass: 'bg-[#EBF4FC] border-[#B4D4EF] text-[#153A5C]',
+      },
+      {
+        word: 'כועס',
+        emoji: '😠',
+        iconId: 'face_angry',
+        cardClass: 'bg-[#FDEEEF] border-[#F2B8BE] hover:border-[#D96B76] text-[#631B24]',
+        iconTintClass: 'text-[#BE2C3E]',
+        chipClass: 'bg-[#FDEEEF] border-[#F2B8BE] text-[#631B24]',
+      },
+      {
+        word: 'עייף',
+        emoji: '🥱',
+        iconId: 'face_tired',
+        cardClass: 'bg-[#F2F3F7] border-[#CFD3DF] hover:border-[#8D95AB] text-[#2F364A]',
+        iconTintClass: 'text-[#525D7A]',
+        chipClass: 'bg-[#F2F3F7] border-[#CFD3DF] text-[#2F364A]',
+      },
+      {
+        word: 'מפחד',
+        emoji: '😨',
+        iconId: 'face_scared',
+        cardClass: 'bg-[#F4EFFB] border-[#D3C0EE] hover:border-[#9B77D4] text-[#3B2163]',
+        iconTintClass: 'text-[#6D41B5]',
+        chipClass: 'bg-[#F4EFFB] border-[#D3C0EE] text-[#3B2163]',
+      },
+      {
+        word: 'מתרגש',
+        emoji: '🤩',
+        iconId: 'face_excited',
+        cardClass: 'bg-[#FFF3E6] border-[#F6C89A] hover:border-[#DF8E3C] text-[#623308]',
+        iconTintClass: 'text-[#C86A14]',
+        chipClass: 'bg-[#FFF3E6] border-[#F6C89A] text-[#623308]',
+      },
+      {
+        word: 'מבולבל',
+        emoji: '😕',
+        iconId: 'face_confused',
+        cardClass: 'bg-[#F7F1FA] border-[#DFC4EB] hover:border-[#B57FD1] text-[#4B2361]',
+        iconTintClass: 'text-[#8443A8]',
+        chipClass: 'bg-[#F7F1FA] border-[#DFC4EB] text-[#4B2361]',
+      },
+      {
+        word: 'רגוע',
+        emoji: '😌',
+        iconId: 'face_calm',
+        cardClass: 'bg-[#EAF8F2] border-[#B2DEC8] hover:border-[#4EAD82] text-[#144732]',
+        iconTintClass: 'text-[#1F8359]',
+        chipClass: 'bg-[#EAF8F2] border-[#B2DEC8] text-[#144732]',
+      },
+      {
+        word: 'גאה',
+        emoji: '🥹',
+        iconId: 'face_proud',
+        cardClass: 'bg-[#EEF6EC] border-[#B8D8B0] hover:border-[#62A453] text-[#1E4716]',
+        iconTintClass: 'text-[#397D29]',
+        chipClass: 'bg-[#EEF6EC] border-[#B8D8B0] text-[#1E4716]',
+      },
+      {
+        word: 'משעמם לי',
+        emoji: '😐',
+        iconId: 'face_bored',
+        cardClass: 'bg-[#F6F2EC] border-[#DDD2C3] hover:border-[#AA967D] text-[#473B2C]',
+        iconTintClass: 'text-[#756147]',
+        chipClass: 'bg-[#F6F2EC] border-[#DDD2C3] text-[#473B2C]',
+      },
     ],
   },
   {
@@ -268,8 +342,8 @@ for (const family of SYMBOL_FAMILIES) {
     WORD_TO_EMOJI.set(symbol.word, symbol.emoji);
     WORD_TO_ICON.set(symbol.word, symbol.iconId);
     WORD_TO_CHIP_STYLE.set(symbol.word, {
-      chipClass: family.chipClass,
-      iconTintClass: family.iconTintClass,
+      chipClass: symbol.chipClass || family.chipClass,
+      iconTintClass: symbol.iconTintClass || family.iconTintClass,
     });
   }
 }

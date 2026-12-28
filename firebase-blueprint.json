@@ -613,6 +613,14 @@
           "minLength": 2,
           "maxLength": 80
         },
+        "requestedRole": {
+          "type": "string",
+          "enum": ["teacher", "recommender", "editor", "domain_editor"]
+        },
+        "requestedDomains": {
+          "type": "array",
+          "description": "Optional list (max 10) of repository content domain IDs requested by the applicant."
+        },
         "notes": {
           "type": "string",
           "maxLength": 300
@@ -982,6 +990,165 @@
         }
       },
       "required": ["id", "word", "niqqudWord", "emoji", "familyId", "domain", "createdBy", "createdAt"]
+    },
+    "RepositoryRole": {
+      "title": "RepositoryRole",
+      "description": "Repository contributor/editor role record (recommender, editor, or domain_editor) managed exclusively by the Super Admin.",
+      "type": "object",
+      "properties": {
+        "emailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^@\\s]+@[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["recommender", "editor", "domain_editor"]
+        },
+        "domains": {
+          "type": "array",
+          "description": "Bounded list (max 10) of repository domain IDs assigned to a domain_editor or recommender."
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["emailHash", "email", "displayName", "role", "domains", "addedBy", "createdAt", "updatedAt"]
+    },
+    "RepositoryContribution": {
+      "title": "RepositoryContribution",
+      "description": "Community-contributed AAC symbol, social script, or context board proposal scoped to a tenant domain and reviewed by editors or domain managers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["symbol", "social_script", "context_board"]
+        },
+        "domainId": {
+          "type": "string",
+          "enum": ["feelings", "classroom", "recess", "regulation", "daily_life", "social_scripts"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "niqqudText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "emoji": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "tenantDomain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "authorEmailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewerNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "domainId",
+        "title",
+        "niqqudText",
+        "emoji",
+        "familyId",
+        "notes",
+        "tenantDomain",
+        "authorUid",
+        "authorName",
+        "authorEmailHash",
+        "status",
+        "reviewedBy",
+        "reviewerNote",
+        "createdAt",
+        "updatedAt",
+        "reviewedAt"
+      ]
     }
   },
   "firestore": {
@@ -1007,7 +1174,15 @@
     },
     "/teacherRequests/{emailHash}": {
       "schema": { "$ref": "#/entities/TeacherRequest" },
-      "description": "Educator access requests containing contact details, readable only by requester and Super Admin."
+      "description": "Educator and repository join requests containing contact details, readable only by requester and Super Admin."
+    },
+    "/repositoryRoles/{emailHash}": {
+      "schema": { "$ref": "#/entities/RepositoryRole" },
+      "description": "Repository contributor/editor/domain-manager role assignments managed by Super Admin."
+    },
+    "/repositoryContributions/{contribId}": {
+      "schema": { "$ref": "#/entities/RepositoryContribution" },
+      "description": "Repository symbol, social script, and context board contributions reviewed by authorized editors and domain managers."
     },
     "/teacherFeedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/TeacherFeedback" },

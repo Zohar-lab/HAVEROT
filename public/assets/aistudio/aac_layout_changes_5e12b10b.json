@@ -1,0 +1,403 @@
+{
+  "schema_version": "1.0.0",
+  "document_title": "מפרט שינויים ומיטוב פריסת חלונות — מערכת תת״ח דיגיטלית",
+  "generated_date": "2026-12-28",
+  "source_screen": "image_f205df.png",
+  "locale": "he-IL",
+  "direction": "rtl",
+  "design_principles": [
+    {
+      "id": "PRIN-01",
+      "title": "צמצום קפיצות מבט (Gaze Travel)",
+      "description": "קירוב שורת בניית המשפט ללוח הסמלים כדי למנוע 'משולש מבט' בין שמאל, תחתית ימין וראש ימין."
+    },
+    {
+      "id": "PRIN-02",
+      "title": "בטיחות מוטורית",
+      "description": "הפרדת פעולות הרסניות או מנתקות ('יציאה', 'נקה הכל') מכפתור הפעולה הראשי ('שלח'), והוספת מנגנוני ביטול ואישור."
+    },
+    {
+      "id": "PRIN-03",
+      "title": "עקביות מיקומים וזיכרון שריר (Motor Memory)",
+      "description": "שמירה על רשת קבועה ומיקומים יחסיים זהים לסמלים, קטגוריות ומילות ליבה בין מצב אימון למצב Messenger."
+    },
+    {
+      "id": "PRIN-04",
+      "title": "ניצול מלא של שטח המסך והפחתת עומס חזותי",
+      "description": "יישור גבהי הפאנלים (100vh), ביטול שטחים מתים, הסרת הודעות מערכת מאזור הפעולות וחיזוק הניגודיות של הסמלים."
+    },
+    {
+      "id": "PRIN-05",
+      "title": "שמירה על קול המשתמש בכל מצב",
+      "description": "סגירת שיחה אינה חוסמת תקשורת מקומית; כפתור השליחה מתחלף אוטומטית להקראה קולית."
+    }
+  ],
+  "modes_layout": {
+    "messenger": {
+      "label": "מצב Messenger (שיחה חיה)",
+      "width_ratio": {
+        "right_panel_chat_percent": "30-35%",
+        "left_panel_board_and_composer_percent": "65-70%"
+      },
+      "composer_placement": {
+        "recommended": "above_symbol_board_left_panel",
+        "alternative_fallback": {
+          "placement": "below_chat_right_panel",
+          "vertical_split_right_panel": {
+            "chat_percent": "45%",
+            "unified_composer_percent": "55%"
+          },
+          "companion_adjustment": "הצבת 'מילות ליבה מהירות' בקצה הימני ביותר של הלוח השמאלי, הכי קרוב לאזור ההרכבה."
+        }
+      },
+      "right_panel_elements": [
+        "רצף שיחה נקי עם הדגשה חזותית להודעה האחרונה של בן השיח",
+        "תגית הצפנה קטנה (אייקון מנעול) ומונה משתתפים בכותרת העליונה",
+        "שורת תגובות מהירות חד-לחיצתית (למשל: 'רגע, אני מקליד', 'כן', 'לא', 'לא הבנתי')"
+      ],
+      "teacher_toolbar": {
+        "controls": [
+          "תבניות לשיעור",
+          "מיסוך מרחבי",
+          "+ סמל אישי",
+          "בורר גודל (קטן/רגיל/גדול)"
+        ],
+        "visibility": "collapsed_in_settings_menu",
+        "pin_protection_recommended": true
+      },
+      "actions": {
+        "primary": "שלח",
+        "secondary": "הקרא",
+        "closed_session_fallback": {
+          "primary_transforms_to": "הקרא",
+          "lock_user_speech": false
+        }
+      }
+    },
+    "training": {
+      "label": "מצב אימון (תרגול / שיעור)",
+      "width_ratio": {
+        "right_panel_goals_percent": "0-25% (collapsible)",
+        "left_panel_board_and_composer_percent": "75-100%"
+      },
+      "composer_placement": {
+        "recommended": "wide_top_bar_above_symbol_board"
+      },
+      "right_panel_elements": [
+        "יעדי תרגול",
+        "היסטוריית משפטים שנאמרו"
+      ],
+      "hidden_elements": [
+        "חלון צ׳אט",
+        "קוד חיבור (LNDRFY)",
+        "חיפוש שותפים",
+        "סרגל תחתון שחור וכפתור יציאה אדום בולט",
+        "הודעות הצפנה ומחיקת שיחה לצמיתות"
+      ],
+      "teacher_toolbar": {
+        "controls": [
+          "תבניות לשיעור",
+          "מיסוך מרחבי",
+          "+ סמל אישי",
+          "בורר גודל (קטן/רגיל/גדול)"
+        ],
+        "visibility": "visible_in_top_header",
+        "pin_protection_recommended": false
+      },
+      "actions": {
+        "primary": "הקרא משפט",
+        "secondary": "שמור / הבא"
+      },
+      "full_width_board_toggle": {
+        "enabled": true,
+        "target_users": [
+          "מתחילים",
+          "משתמשי מיקוד מבט"
+        ]
+      }
+    }
+  },
+  "changes": [
+    {
+      "id": "CHG-001",
+      "category": "layout",
+      "priority": "critical",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "sentence_composer",
+      "current_state": "חלון 'המשפט שלי' ממוקם בתחתית הפאנל הימני בעוד שהסמלים נלחצים בפאנל השמאלי והשיחה בחלק העליון מימין.",
+      "proposed_state": "מיקום שורת בניית המשפט, ההקלדה וכפתורי השליחה/הקראה מעל לוח הסמלים בצד שמאל, או כסרגל תחתון מאוחד לרוחב שני הפאנלים.",
+      "rationale": "מבטל את 'משולש המבט' ומציג כל סמל שנוסף בסמוך לאזור הלחיצה."
+    },
+    {
+      "id": "CHG-002",
+      "category": "ux",
+      "priority": "critical",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "composer_inputs",
+      "current_state": "שני שדות נפרדים זה מתחת לזה: 'המשפט שלי' ו-'הקלדה חופשית (שילוב סמלים וכתיבה)'.",
+      "proposed_state": "איחוד לשורת הרכבה היברידית אחת חכמה: לחיצה על סמל מוסיפה אריח סמל, ולחיצה בתוך השורה או על אייקון מקלדת מאפשרת להקליד טקסט חופשי באותו רצף משפט.",
+      "rationale": "מפנה גובה אנכי יקר ומונע עמימות לגבי סדר המילים והסמלים במשפט."
+    },
+    {
+      "id": "CHG-003",
+      "category": "motor_safety",
+      "priority": "critical",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "exit_button",
+      "current_state": "כפתור 'יציאה' אדום ממוקם ישירות מתחת לכפתור 'שלח'.",
+      "proposed_state": "העברת כפתור 'יציאה' לפינה העליונה של הכותרת והוספת דיאלוג אישור לפני ניתוק מהשיחה.",
+      "rationale": "מונע ניתוק שגוי מהשיחה עקב החלקת אצבע או אי-דיוק מוטורי בזמן שליחת הודעה."
+    },
+    {
+      "id": "CHG-004",
+      "category": "motor_safety",
+      "priority": "high",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "clear_all_and_delete_buttons",
+      "current_state": "כפתור 'נקה הכל' צמוד ישירות לכפתור 'שלח'.",
+      "proposed_state": "הרחקת 'נקה הכל' לקצה הימני המרוחק עם אפשרות 'בטל / Undo' קצרה לאחר מחיקה; השארת 'מחק אחרון' באזור המחיקה.",
+      "rationale": "מונע מחיקת משפט שלם שהורכב במאמץ עקב לחיצה מקרית ליד 'שלח'."
+    },
+    {
+      "id": "CHG-005",
+      "category": "accessibility",
+      "priority": "high",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "speak_sentence_button",
+      "current_state": "'הקרא משפט' מוצג כקישור טקסט קטן ליד תווית 'המשפט שלי'.",
+      "proposed_state": "הפיכת 'הקרא משפט' לכפתור בולט ונגיש בגובה זהה לכפתור 'שלח' (וככפתור ראשי גדול במצב אימון).",
+      "rationale": "הקראה קולית היא פעולה מרכזית בתת״ח ודורשת שטח מגע גדול ונראות גבוהה."
+    },
+    {
+      "id": "CHG-006",
+      "category": "layout",
+      "priority": "high",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "panels_vertical_alignment",
+      "current_state": "פאנל 'ספריית סמלים' מסתיים גבוה יותר מהפאנל הימני ומשאיר שטח ריק בתחתית.",
+      "proposed_state": "יישור שני הפאנלים לאותו קו תחתון ומתיחתם לגובה מלא (100vh).",
+      "rationale": "משפר ניצול שטח מסך ויוצר היררכיה נקייה וצפויה."
+    },
+    {
+      "id": "CHG-007",
+      "category": "motor_memory",
+      "priority": "critical",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "categories_navigation",
+      "current_state": "שתי שורות לא סימטריות של כפתורי קטגוריות ברוחבים משתנים (6 בשורה עליונה, 5 בשורה תחתונה).",
+      "proposed_state": "החלפה בעמודת קטגוריות אנכית קבועה בצד ימין של ספריית הסמלים, או רשת בעלת תאים שווי-רוחב קבועים.",
+      "rationale": "מונע תזוזה של קטגוריות בעת הוספת פריטים ושומר על זיכרון שריר."
+    },
+    {
+      "id": "CHG-008",
+      "category": "motor_memory",
+      "priority": "medium",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "quick_core_and_recents_rows",
+      "current_state": "המילה 'אני' מופיעה פעמיים — גם ב-'מילות ליבה מהירות' וגם ב-'אחרונים:'. שורת האחרונים עלולה לדחוף את הקטגוריות למטה.",
+      "proposed_state": "סינון כפילויות בין שתי השורות וקיבוע גובה קבוע ל-'אחרונים' או הפיכתה לקטגוריה ייעודית.",
+      "rationale": "מונע כפילות מבלבלת ומונע קפיצות פריסה אנכיות בזמן העבודה."
+    },
+    {
+      "id": "CHG-009",
+      "category": "layout",
+      "priority": "high",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "symbol_grid_sizing",
+      "current_state": "במצב גודל 'קטן' מוצגים 10 סמלי רגשות (6 למעלה, 4 למטה) וכשליש מהחלק התחתון של הפאנל נשאר ריק.",
+      "proposed_state": "שימוש ב-CSS Grid דינמי שמנצל את כל הגובה והרוחב הזמינים ומתאים את גודל התאים כך שלא ייווצר חלל ריק.",
+      "rationale": "מגדיל מטרות מגע וקריאות ללא איבוד תוכן."
+    },
+    {
+      "id": "CHG-010",
+      "category": "visual_accessibility",
+      "priority": "high",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "symbol_icons_and_color_coding",
+      "current_state": "סמלי הרגשות אפורים בעלי קווים דקים מאוד וקשה להבחין חזותית בין 'שמח', 'רגוע', 'גאה' ו-'מבולבל'.",
+      "proposed_state": "צביעת רקע עדינה לפי קידוד צבעים סמנטי/קטגוריאלי (בדומה לתגיות מילות הליבה) ושימוש באייקונים עבים וברורים יותר.",
+      "rationale": "מקצר משמעותית את זמן הסריקה החזותית והאבחנה בין סמלים דומים."
+    },
+    {
+      "id": "CHG-011",
+      "category": "bug_fix",
+      "priority": "medium",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "right_panel_header_title",
+      "current_state": "כפילות מילים בכותרת: 'עמדת עמדת עבודה'.",
+      "proposed_state": "תיקון המחרוזת ל-'עמדת עבודה'.",
+      "rationale": "תיקון שגיאת ניסוח גלויה בממשק."
+    },
+    {
+      "id": "CHG-012",
+      "category": "bug_fix",
+      "priority": "low",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "chat_panel_scrollbar",
+      "current_state": "פס גלילה אנכי מוצג בקצה חלון השיחה גם כשהחלון ריק.",
+      "proposed_state": "הסתרת פס הגלילה כאשר אין תוכן הדורש גלילה (overflow-y: auto ללא גובה עודף).",
+      "rationale": "ניקוי רעש חזותי במצב ריק."
+    },
+    {
+      "id": "CHG-013",
+      "category": "bug_fix",
+      "priority": "high",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "closed_session_state",
+      "current_state": "מצב לא אחיד: השדה התחתון מציג 'השיחה סגורה והתוכן נמחק', בעוד שהשדה שמעליו מזמין 'בחרו סמלים מהלוח כדי להרכיב משפט...'.",
+      "proposed_state": "האחדת המצב הנעול של השיחה מבלי לנעול את קול המשתמש: הפיכת כפתור 'שלח' אוטומטית לכפתור 'הקרא' והצגת חיווי עקבי.",
+      "rationale": "מבטל סתירה למשתמש ושומר על זמינות התקשורת המקומית גם מחוץ לשיחה פעילה."
+    },
+    {
+      "id": "CHG-014",
+      "category": "layout",
+      "priority": "medium",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "encryption_and_participants_meta",
+      "current_state": "שורת 'הודעות מוצפנות מקצה לקצה (AES-256-GCM) - התוכן נמחק לצמיתות בסגירת השיחה' ותווית 'משתתפים 1' תופסות גובה מתחת לכפתור 'שלח'.",
+      "proposed_state": "העברת מידע האבטחה ומספר המשתתפים לכותרת העליונה של השיחה כסמל מנעול קטן ו-badge קומפקטי.",
+      "rationale": "מפנה שטח עבודה מיותר מאזור הפעולות הראשי."
+    },
+    {
+      "id": "CHG-015",
+      "category": "layout",
+      "priority": "high",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "chat_panel_width_and_emphasis",
+      "current_state": "הפאנל הימני תופס כ-40% מרוחב המסך ומציג משקל דומה לכל חלקי השיחה.",
+      "proposed_state": "צמצום חלון השיחה ל-30%–35% מרוחב המסך והגדלה/הדגשה של בועת ההודעה האחרונה של בן השיח.",
+      "rationale": "מרחיב את לוח הסמלים ומקצר זמן מענה בשיחה בזמן אמת."
+    },
+    {
+      "id": "CHG-016",
+      "category": "ux",
+      "priority": "medium",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "quick_chat_replies",
+      "current_state": "אין שורת תגובות שיחה מהירות סמוך לחלון הצ׳אט.",
+      "proposed_state": "הוספת שורת תגובות מהירות חד-לחיצתיות (למשל: 'רגע, אני מקליד', 'כן', 'לא', 'לא הבנתי') ליד חלון השיחה.",
+      "rationale": "מאפשר שמירה על רצף שיחה בזמן הרכבת משפטים ארוכים יותר."
+    },
+    {
+      "id": "CHG-017",
+      "category": "ux",
+      "priority": "high",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "teacher_controls_toolbar",
+      "current_state": "פקדי מורה/הגדרות ('תבניות לשיעור', 'מיסוך מרחבי', '+ סמל אישי', בורר גודל) גלויים תמיד בראש ספריית הסמלים.",
+      "proposed_state": "במצב Messenger: קיפול לתוך תפריט 'הגדרות / מורה' (מומלץ עם נעילת PIN). במצב אימון: השארה גלויה ונגישה בכותרת העליונה.",
+      "rationale": "מונע לחיצות שגויות ושינוי פריסה באמצע שיחה, תוך שמירה על גמישות בזמן תרגול."
+    },
+    {
+      "id": "CHG-018",
+      "category": "layout",
+      "priority": "high",
+      "applies_to": [
+        "training"
+      ],
+      "component": "training_mode_declutter",
+      "current_state": "רכיבי שיחה, אבטחה וקוד חיבור ('LNDRFY') חולקים את אותו ממשק עם עבודת הלוח.",
+      "proposed_state": "הסרת חיפוש שותפים, קוד חיבור, התרעות מחיקה, מידע הצפנה והסרגל השחור התחתון (כולל 'יציאה') במצב אימון.",
+      "rationale": "מנקה רעשי מערכת ומפנה שטח משמעותי ללוח הסמלים."
+    },
+    {
+      "id": "CHG-019",
+      "category": "layout",
+      "priority": "high",
+      "applies_to": [
+        "training"
+      ],
+      "component": "training_collapsible_side_panel",
+      "current_state": "הפאנל הימני קבוע ואינו ניתן לקיפול.",
+      "proposed_state": "הפיכת הפאנל הימני (יעדים ויומן משפטים) למתקפל כך שניתן להציג לוח סמלים מלא ברוחב 100% בלחיצה אחת.",
+      "rationale": "חיוני עבור לומדים מתחילים ומשתמשי מיקוד מבט."
+    },
+    {
+      "id": "CHG-020",
+      "category": "motor_memory",
+      "priority": "critical",
+      "applies_to": [
+        "messenger",
+        "training"
+      ],
+      "component": "cross_mode_invariance",
+      "current_state": "לא מוגדר אילוץ מפורש לשמירת קואורדינטות יחסיות במעבר בין מצבים.",
+      "proposed_state": "קיבוע אותו סדר וקואורדינטות יחסיות לספריית הסמלים, עמודת הקטגוריות ומילות הליבה בשני המצבים.",
+      "rationale": "מבטיח שהזיכרון המוטורי הנרכש באימון יועתק ישירות ובטבעיות לשיחה אמיתית."
+    },
+    {
+      "id": "CHG-021",
+      "category": "layout",
+      "priority": "medium",
+      "applies_to": [
+        "messenger"
+      ],
+      "component": "fallback_stacked_composer",
+      "current_state": "בפריסת הצד השמור לשיחה, חלוקת הגובה אינה אופטימלית לטובת ההרכבה.",
+      "proposed_state": "חלופה במקרה שבו ההרכבה נשארת מתחת לשיחה: חלוקת גובה של 45% לשיחה ו-55% לשורת ההרכבה המאוחדת והכפתורים, והזזת 'מילות ליבה מהירות' לקצה הימני של הלוח השמאלי.",
+      "rationale": "מצמצם מרחק תנועה אם נשמרת תפיסת ה-'שליחה המטפסת למעלה' בשיחה."
+    }
+  ],
+  "quick_summary_counts": {
+    "total_changes": 21,
+    "by_priority": {
+      "critical": 5,
+      "high": 10,
+      "medium": 5,
+      "low": 1
+    }
+  },
+  "validation_checklist": [
+    "לוודא שמירת כיוון RTL מלא בכל הפאנלים, התוויות והסמלים.",
+    "לבדוק שאין חפיפה או קרבה מסוכנת בין 'שלח', 'נקה הכל' ו-'יציאה' בכל רזולוציית מסך.",
+    "לוודא שהלחיצה על 'הקרא משפט' זמינה ופועלת גם כאשר השיחה סגורה.",
+    "לבדוק שבמעבר בין מצב אימון למצב Messenger סדר הקטגוריות, מילות הליבה והסמלים נשאר זהה.",
+    "לוודא ששורת 'אחרונים' אינה מכפילה מילים מתוך 'מילות ליבה מהירות' ואינה מזיזה רכיבים מתחתיה.",
+    "לבדוק ניצול גובה מלא (100vh) ללא פס גלילה מיותר בחלון שיחה ריק.",
+    "לוודא שסמלי הרגשות מובחנים חזותית בקלות באמצעות צבע רקע ועובי אייקון משופרים."
+  ]
+}

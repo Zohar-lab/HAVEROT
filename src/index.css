@@ -113,3 +113,35 @@ html.a11y-high-contrast textarea:focus-visible {
   outline: 3px solid #1d4ed8 !important;
   outline-offset: 2px !important;
 }
+
+/* Always preserve visible keyboard focus ring for motor & switch navigation */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2.5px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* Dyslexia & literacy typography override (letterSpacing: 0.04em, lineHeight: 1.6) */
+html.a11y-dyslexia-type body,
+html.a11y-dyslexia-type #root,
+html.a11y-dyslexia-type button,
+html.a11y-dyslexia-type input,
+html.a11y-dyslexia-type textarea,
+html.a11y-dyslexia-type select {
+  font-family: "Assistant", "Heebo", system-ui, -apple-system, sans-serif !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1.6 !important;
+}
+
+/* User-controlled animation / autoplay suppression */
+html.a11y-reduced-motion *,
+html.a11y-reduced-motion *::before,
+html.a11y-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+

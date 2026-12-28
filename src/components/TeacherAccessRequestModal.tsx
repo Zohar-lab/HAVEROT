@@ -12,9 +12,9 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { LIMITS } from '../lib/validation';
+import { LIMITS, REPOSITORY_DOMAINS, REPOSITORY_ROLE_LABELS } from '../lib/validation';
 import { getMyTeacherRequest, submitTeacherRequest } from '../lib/workspaceService';
-import type { TeacherRequestDoc, UserProfile } from '../types';
+import type { RepositoryJoinRole, TeacherRequestDoc, UserProfile } from '../types';
 
 interface TeacherAccessRequestModalProps {
   open: boolean;
@@ -23,6 +23,17 @@ interface TeacherAccessRequestModalProps {
   onClose: () => void;
   onSubmitted?: (req: TeacherRequestDoc) => void;
 }
+
+const REQUESTED_ACCESS_OPTIONS: Array<{
+  id: RepositoryJoinRole;
+  title: string;
+  desc: string;
+}> = [
+  { id: 'teacher', title: 'מורה / צוות חינוכי', desc: 'בקרה ואישור שיחות, בקרת מילים והוספת סמלים' },
+  { id: 'recommender', title: 'ממליץ תוכן למאגר', desc: 'הצעת סמלים, תסריטים חברתיים ולוחות הקשר' },
+  { id: 'domain_editor', title: 'עורך מנהל תחום', desc: 'בדיקה ואישור תרומות בתחומים ייעודיים' },
+  { id: 'editor', title: 'עורך מאגר ראשי', desc: 'בדיקה ואישור תרומות בכל תחומי המאגר' },
+];
 
 const ROLE_OPTIONS = [
   'מחנך / מחנכת',
@@ -55,6 +66,8 @@ export function TeacherAccessRequestModal({
   const [schoolName, setSchoolName] = useState('');
   const [selectedRole, setSelectedRole] = useState(ROLE_OPTIONS[0]);
   const [customRole, setCustomRole] = useState('');
+  const [requestedRole, setRequestedRole] = useState<RepositoryJoinRole>('teacher');
+  const [requestedDomains, setRequestedDomains] = useState<string[]>(['classroom']);
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
@@ -79,6 +92,12 @@ export function TeacherAccessRequestModal({
           setSelectedRole('אחר');
           setCustomRole(req.roleTitle);
         }
+        setRequestedRole(req.requestedRole || 'teacher');
+        setRequestedDomains(
+          Array.isArray(req.requestedDomains) && req.requestedDomains.length > 0
+            ? req.requestedDomains
+            : ['classroom'],
+        );
         setNotes(req.notes || '');
       } else {
         setFullName(me.displayName || '');
@@ -86,6 +105,8 @@ export function TeacherAccessRequestModal({
         setSchoolName('');
         setSelectedRole(ROLE_OPTIONS[0]);
         setCustomRole('');
+        setRequestedRole('teacher');
+        setRequestedDomains(['classroom']);
         setNotes('');
       }
       setLoading(false);
@@ -112,6 +133,10 @@ export function TeacherAccessRequestModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (requestedRole === 'domain_editor' && requestedDomains.length === 0) {
+      setError('יש לבחור לפחות תחום תוכן אחד בעת בקשה לעורך מנהל תחום.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -120,6 +145,11 @@ export function TeacherAccessRequestModal({
         phone,
         schoolName,
         roleTitle: effectiveRoleTitle,
+        requestedRole,
+        requestedDomains:
+          requestedRole === 'domain_editor' || requestedRole === 'recommender'
+            ? requestedDomains
+            : [],
         notes,
       });
       setExisting(saved);
@@ -132,6 +162,12 @@ export function TeacherAccessRequestModal({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const toggleDomain = (domainId: string) => {
+    setRequestedDomains((prev) =>
+      prev.includes(domainId) ? prev.filter((d) => d !== domainId) : [...prev, domainId],
+    );
   };
 
   const showStatusCard = existing && !editing;
@@ -160,10 +196,10 @@ export function TeacherAccessRequestModal({
                 id="teacher-req-title"
                 className="text-base sm:text-lg font-bold text-slate-900 leading-tight"
               >
-                בקשת גישה למורים וצוות חינוכי
+                בקשת הצטרפות לצוות ולאיזור המאגר
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 truncate">
-                מלאו פרטים מלאים לאישור מנהל העל ופתיחת כלי הבקרה והתיווך
+                מלאו פרטים ובחרו תפקיד מבוקש (מורה, ממליץ, עורך או מנהל תחום) לאישור מנהל העל
               </p>
             </div>
           </div>
@@ -251,9 +287,25 @@ export function TeacherAccessRequestModal({
                   <span className="font-semibold text-slate-900">{existing.schoolName}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-slate-500">תפקיד:</span>
+                  <span className="text-slate-500">תפקיד מקצועי:</span>
                   <span className="font-semibold text-slate-900">{existing.roleTitle}</span>
                 </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">הרשאה מבוקשת במערכת:</span>
+                  <span className="font-bold text-blue-700">
+                    {REPOSITORY_ROLE_LABELS[existing.requestedRole || 'teacher']}
+                  </span>
+                </div>
+                {existing.requestedDomains && existing.requestedDomains.length > 0 && (
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-500 shrink-0">תחומי תוכן:</span>
+                    <span className="font-medium text-slate-800 text-left">
+                      {existing.requestedDomains
+                        .map((id) => REPOSITORY_DOMAINS.find((d) => d.id === id)?.label || id)
+                        .join(', ')}
+                    </span>
+                  </div>
+                )}
                 {existing.notes && (
                   <div className="pt-2 border-t border-slate-200/80">
                     <span className="text-xs text-slate-500 block mb-1">הערות נוספות:</span>
@@ -349,11 +401,67 @@ export function TeacherAccessRequestModal({
                 />
               </label>
 
+              {/* Requested System Role */}
+              <div className="space-y-2">
+                <span className="text-xs font-semibold text-slate-700 block">
+                  הרשאה מבוקשת במערכת ובאיזור המאגר <span className="text-rose-600">*</span>
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {REQUESTED_ACCESS_OPTIONS.map((opt) => {
+                    const selected = requestedRole === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setRequestedRole(opt.id)}
+                        className={`p-2.5 rounded-xl border text-right transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-blue-50 border-blue-500 text-slate-900'
+                            : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100 text-slate-800'
+                        }`}
+                      >
+                        <span className="text-xs font-bold block">{opt.title}</span>
+                        <span className="text-[11px] text-slate-500 block mt-0.5 leading-snug">
+                          {opt.desc}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(requestedRole === 'domain_editor' || requestedRole === 'recommender') && (
+                <div className="space-y-2 rounded-xl bg-slate-50 border border-slate-200 p-3">
+                  <span className="text-xs font-semibold text-slate-700 block">
+                    בחירת תחומי תוכן {requestedRole === 'domain_editor' ? '(חובה תחום אחד לפחות)' : '(אופציונלי)'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REPOSITORY_DOMAINS.map((dom) => {
+                      const active = requestedDomains.includes(dom.id);
+                      return (
+                        <button
+                          key={dom.id}
+                          type="button"
+                          onClick={() => toggleDomain(dom.id)}
+                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-blue-600 border-blue-600 text-white'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {dom.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-2">
                 <label className="space-y-1 block">
                   <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                     <Briefcase className="w-3.5 h-3.5 text-slate-400" />
-                    תפקיד <span className="text-rose-600">*</span>
+                    תפקיד מקצועי <span className="text-rose-600">*</span>
                   </span>
                   <select
                     value={selectedRole}

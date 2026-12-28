@@ -111,6 +111,21 @@ service cloud.firestore {
         || isTeacher();
     }
 
+    function canReviewRepositoryDomain(domainId) {
+      return isSuperAdmin()
+        || (
+          isOrgUser()
+          && exists(/databases/$(database)/documents/repositoryRoles/$(myEmailHash()))
+          && (
+            get(/databases/$(database)/documents/repositoryRoles/$(myEmailHash())).data.role == 'editor'
+            || (
+              get(/databases/$(database)/documents/repositoryRoles/$(myEmailHash())).data.role == 'domain_editor'
+              && domainId in get(/databases/$(database)/documents/repositoryRoles/$(myEmailHash())).data.domains
+            )
+          )
+        );
+    }
+
     // ---------------------------------------------------------
     // Entity Validation Blueprints (Synced with firebase-blueprint.json)
     // ---------------------------------------------------------
@@ -172,6 +187,16 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidRepositoryDomain(d) {
+      return d is string && d in ['feelings', 'classroom', 'recess', 'regulation', 'daily_life', 'social_scripts'];
+    }
+
+    function isValidRepositoryDomains(domains) {
+      return domains is list
+        && domains.size() <= 10
+        && domains.hasOnly(['feelings', 'classroom', 'recess', 'regulation', 'daily_life', 'social_scripts']);
+    }
+
     function isValidTeacherRequest(data) {
       return data.keys().hasAll([
           'emailHash', 'uid', 'email', 'fullName', 'phone', 'schoolName',
@@ -179,7 +204,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'emailHash', 'uid', 'email', 'fullName', 'phone', 'schoolName',
-          'roleTitle', 'notes', 'status', 'createdAt', 'updatedAt', 'reviewedBy', 'reviewedAt'
+          'roleTitle', 'requestedRole', 'requestedDomains', 'notes', 'status',
+          'createdAt', 'updatedAt', 'reviewedBy', 'reviewedAt'
         ])
         && isValidHash(data.emailHash)
         && isValidId(data.uid)
@@ -188,11 +214,57 @@ service cloud.firestore {
         && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24 && data.phone.matches('^[0-9+\\-\\s()]{7,24}$')
         && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 100
         && data.roleTitle is string && data.roleTitle.size() >= 2 && data.roleTitle.size() <= 80
+        && (!('requestedRole' in data) || (data.requestedRole is string && data.requestedRole in ['teacher', 'recommender', 'editor', 'domain_editor']))
+        && (!('requestedDomains' in data) || isValidRepositoryDomains(data.requestedDomains))
         && data.notes is string && data.notes.size() <= 300
         && data.status is string && data.status in ['pending', 'approved', 'rejected']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.reviewedAt is timestamp;
+    }
+
+    function isValidRepositoryRole(data) {
+      return data.keys().hasAll(['emailHash', 'email', 'displayName', 'role', 'domains', 'addedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['emailHash', 'email', 'displayName', 'role', 'domains', 'addedBy', 'createdAt', 'updatedAt'])
+        && isValidHash(data.emailHash)
+        && isOrgEmail(data.email)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role is string && data.role in ['recommender', 'editor', 'domain_editor']
+        && isValidRepositoryDomains(data.domains)
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRepositoryContribution(data) {
+      return data.keys().hasAll([
+          'id', 'kind', 'domainId', 'title', 'niqqudText', 'emoji', 'familyId', 'notes',
+          'tenantDomain', 'authorUid', 'authorName', 'authorEmailHash',
+          'status', 'reviewedBy', 'reviewerNote', 'createdAt', 'updatedAt', 'reviewedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kind', 'domainId', 'title', 'niqqudText', 'emoji', 'familyId', 'notes',
+          'tenantDomain', 'authorUid', 'authorName', 'authorEmailHash',
+          'status', 'reviewedBy', 'reviewerNote', 'createdAt', 'updatedAt', 'reviewedAt'
+        ])
+        && isValidId(data.id)
+        && data.kind is string && data.kind in ['symbol', 'social_script', 'context_board']
+        && isValidRepositoryDomain(data.domainId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 60
+        && data.niqqudText is string && data.niqqudText.size() >= 1 && data.niqqudText.size() <= 80
+        && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+        && data.familyId is string && data.familyId.size() >= 1 && data.familyId.size() <= 32
+        && data.notes is string && data.notes.size() <= 240
+        && isValidDomain(data.tenantDomain)
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && isValidHash(data.authorEmailHash)
+        && data.status is string && data.status in ['pending', 'approved', 'rejected']
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.reviewerNote is string && data.reviewerNote.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
         && data.reviewedAt is timestamp;
     }
 
@@ -487,7 +559,8 @@ service cloud.firestore {
             && incoming().status == 'pending'
             && incoming().reviewedBy == ''
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'fullName', 'phone', 'schoolName', 'roleTitle', 'notes', 'status', 'reviewedBy', 'reviewedAt', 'updatedAt'
+              'fullName', 'phone', 'schoolName', 'roleTitle', 'requestedRole', 'requestedDomains',
+              'notes', 'status', 'reviewedBy', 'reviewedAt', 'updatedAt'
             ])
           )
           // Super Admin approves or rejects
@@ -502,6 +575,96 @@ service cloud.firestore {
         );
 
       allow delete: if isSuperAdmin() && isValidHash(emailHash);
+    }
+
+    // ---------------------------------------------------------
+    // Repository Roles (recommenders, editors, domain managers)
+    // ---------------------------------------------------------
+    match /repositoryRoles/{emailHash} {
+      allow get: if isValidHash(emailHash) && (isSuperAdmin() || (isOrgUser() && emailHash == myEmailHash()));
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidHash(emailHash)
+        && isValidRepositoryRole(incoming())
+        && incoming().emailHash == emailHash
+        && emailHash == hashing.sha256(incoming().email.lower()).toHexString().lower()
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSuperAdmin()
+        && isValidHash(emailHash)
+        && isValidRepositoryRole(incoming())
+        && incoming().emailHash == existing().emailHash
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().addedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'role', 'domains', 'addedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isSuperAdmin() && isValidHash(emailHash);
+    }
+
+    // ---------------------------------------------------------
+    // Repository Contributions (symbols, social scripts, context boards)
+    // ---------------------------------------------------------
+    match /repositoryContributions/{contribId} {
+      allow get: if isOrgUser()
+        && isValidId(contribId)
+        && (isSuperAdmin() || isSameTenant(existing().tenantDomain));
+
+      allow list: if isSuperAdmin()
+        || (isOrgUser() && resource.data.tenantDomain == myTenantDomain());
+
+      allow create: if isOrgUser()
+        && isValidId(contribId)
+        && isValidRepositoryContribution(incoming())
+        && incoming().id == contribId
+        && incoming().authorUid == request.auth.uid
+        && incoming().authorEmailHash == myEmailHash()
+        && incoming().tenantDomain == myTenantDomain()
+        && incoming().status == 'pending'
+        && incoming().reviewedBy == ''
+        && incoming().reviewerNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().reviewedAt == request.time;
+
+      allow update: if isOrgUser()
+        && isValidId(contribId)
+        && isValidRepositoryContribution(incoming())
+        && (existing().status == 'pending' || isSuperAdmin())
+        && incoming().id == existing().id
+        && incoming().kind == existing().kind
+        && incoming().domainId == existing().domainId
+        && incoming().title == existing().title
+        && incoming().niqqudText == existing().niqqudText
+        && incoming().emoji == existing().emoji
+        && incoming().familyId == existing().familyId
+        && incoming().notes == existing().notes
+        && incoming().tenantDomain == existing().tenantDomain
+        && incoming().authorUid == existing().authorUid
+        && incoming().authorName == existing().authorName
+        && incoming().authorEmailHash == existing().authorEmailHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().status in ['approved', 'rejected']
+        && incoming().reviewedBy == request.auth.uid
+        && incoming().reviewedAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedBy', 'reviewerNote', 'reviewedAt', 'updatedAt'
+        ])
+        && (isSuperAdmin() || isSameTenant(existing().tenantDomain))
+        && canReviewRepositoryDomain(existing().domainId);
+
+      allow delete: if isValidId(contribId)
+        && (
+          isSuperAdmin()
+          || (isOrgUser() && existing().authorUid == request.auth.uid && existing().status == 'pending')
+        );
     }
 
     // ---------------------------------------------------------
