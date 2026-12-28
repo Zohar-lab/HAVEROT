@@ -42,6 +42,7 @@ import {
   removeLastSyncedUnit,
   reorderComposerTokens,
 } from '../lib/composerSync';
+import { joinSentenceWithPrepositions } from '../lib/hebrewSentenceJoiner';
 import { useLocalRepositoryStore } from '../lib/localRepositoryStore';
 import {
   clearLearnedHabits,
@@ -144,7 +145,7 @@ export function PracticeWorkspace({
   const effectiveNiqqud = resolveUseNiqqud(a11ySettings.niqqudMode, defaultNiqqud);
   const isFocusMode = a11ySettings.focusMode;
 
-  const { speechEnabled, toggleSpeech, speak } = useHebrewSpeech();
+  const { speechEnabled, toggleSpeech, speak, speakTokens } = useHebrewSpeech();
 
   const [entries, setEntries] = useState<PracticeEntry[]>(() => loadPracticeHistory());
   const [composerTokens, setComposerTokens] = useState<SymbolToken[]>([]);
@@ -305,16 +306,15 @@ export function PracticeWorkspace({
 
   const handleSpeakDraft = () => {
     const trimmed = manualText.trim();
-    const phrase = composerTokens
-      .map((t) => t.word)
-      .concat(trimmed ? [trimmed] : [])
-      .join(' ')
-      .trim();
-    if (!phrase) {
+    const extraTokens = trimmed
+      ? trimmed.split(/\s+/).filter(Boolean).map((word) => ({ word }))
+      : [];
+    const tokensForSpeech = [...composerTokens, ...extraTokens];
+    if (tokensForSpeech.length === 0) {
       showToast(effectiveNiqqud ? 'אֵין מִשְׁפָּט לְהַקְרָאָה' : 'אין משפט להקראה');
       return;
     }
-    speak(phrase, true);
+    speakTokens(tokensForSpeech, true);
   };
 
   const commitPracticeSentence = () => {
@@ -333,11 +333,7 @@ export function PracticeWorkspace({
       0,
       LIMITS.TOKEN_COUNT_MAX,
     );
-    const fullText = composerTokens
-      .map((t) => t.word)
-      .concat(trimmedManual ? [trimmedManual] : [])
-      .join(' ')
-      .trim();
+    const fullText = joinSentenceWithPrepositions(combinedTokens, false).trim();
 
     if (!fullText) {
       showToast(
@@ -478,15 +474,19 @@ export function PracticeWorkspace({
 
             <img
               src="./logo.png"
-              alt="לוגו מאמן תקשורת סמלים"
-              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
+              alt="לוגו חברימ.ות"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
             />
 
-            <div className="min-w-0">
-              <span className="text-sm sm:text-base font-bold text-slate-900 truncate block font-[var(--font-display)]">
-                {effectiveNiqqud ? 'מָסַךְ אִמּוּן חָפְשִׁי' : 'מסך אימון חופשי'}
+            <div className="min-w-0 leading-tight">
+              <span className="brand-wordmark block text-base sm:text-lg font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+                חברימ<span className="text-[#2571AD]">.</span>ות
+                <span className="font-sans text-xs sm:text-sm font-semibold text-slate-500">
+                  {' · '}{effectiveNiqqud ? 'אִמּוּן חָפְשִׁי' : 'אימון חופשי'}
+                </span>
               </span>
-              <p className="text-[11px] text-slate-500 truncate hidden xl:block">
+              <p className="text-[11px] font-medium text-slate-500 truncate hidden xl:block mt-0.5">
+                {effectiveNiqqud ? 'מְאַמֵּן תִּקְשׁוֹרֶת חֲלִיפִית' : 'מאמן תקשורת חליפית'} ·{' '}
                 {mode === 'guest'
                   ? 'תרגול מקומי במכשיר זה בלבד'
                   : 'מצב תרגול אישי · לא נשלח לאף משתתף'}

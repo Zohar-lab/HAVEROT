@@ -101,15 +101,20 @@ export function AuthGate({
       {/* Clean modern top bar */}
       <header className="bg-white border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="./logo.png"
-              alt="לוגו מאמן תקשורת סמלים"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
+              alt="לוגו חברימ.ות"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
             />
-            <span className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)]">
-              מאמן תקשורת סמלים
-            </span>
+            <div className="min-w-0 leading-tight">
+              <span className="brand-wordmark block text-base sm:text-xl font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+                חברימ<span className="text-[#2571AD]">.</span>ות
+              </span>
+              <span className="hidden sm:block text-[11px] font-medium text-slate-500 truncate whitespace-nowrap mt-0.5">
+                מאמן תקשורת חליפית
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -226,16 +231,19 @@ export function AuthGate({
                 <div className="mb-4">
                   <img
                     src="./logo.png"
-                    alt="לוגו מאמן תקשורת סמלים"
+                    alt="לוגו חברימ.ות"
                     className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-white border border-slate-200/90 shadow-[0_6px_20px_rgba(37,99,235,0.08)] p-1.5 object-contain"
                   />
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-blue-600 mb-2.5">
+                <p className="text-xs sm:text-sm font-semibold text-blue-600 mb-2">
                   תקשורת תומכת וחליפית · הפרדה לפי דומיין
                 </p>
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 leading-[1.15] tracking-tight mb-4 sm:mb-5">
-                  מאמן תקשורת סמלים
+                <h1 className="brand-wordmark text-4xl sm:text-5xl lg:text-[3.5rem] font-bold text-slate-900 leading-[1.08] mb-2">
+                  חברימ<span className="text-[#2571AD]">.</span>ות
                 </h1>
+                <p className="brand-wordmark text-lg sm:text-2xl font-semibold text-[#2571AD] mb-4 sm:mb-5">
+                  מאמן תקשורת חליפית
+                </p>
                 <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-6 sm:mb-8 max-w-xl">
                   מרחב שיחה בעברית המאפשר לתלמידים שמתקשים בכתיבה להביע רגשות, צרכים ורעיונות בעזרת משפחות סמלים ברורות, הקראה קולית וחיבור מהיר לחדר משותף עם מורה או חבר ממחשב אחר.
                 </p>

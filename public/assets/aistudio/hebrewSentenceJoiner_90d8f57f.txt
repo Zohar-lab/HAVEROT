@@ -1,0 +1,79 @@
+// Target path: src/lib/hebrewSentenceJoiner.ts
+import { PREFIX_TO_PREPOSITION } from '../data/prepositions';
+
+export interface SimpleToken {
+  word: string;
+  niqqudWord?: string;
+}
+
+/**
+ * מנקה מקף סופי מאות יחס: "ב-" -> "ב"
+ */
+function extractPrefixLetter(word: string): string | null {
+  const trimmed = word.trim();
+  const entry = PREFIX_TO_PREPOSITION.get(trimmed);
+  if (entry?.canonicalPrefix) return entry.canonicalPrefix;
+  if (/^[בלכמ]-$/.test(trimmed)) return trimmed[0];
+  return null;
+}
+
+/**
+ * מחבר אות יחס בעברית למילה שאחריה:
+ *  - "ב-" + "בית"   -> "בבית"
+ *  - "ב-" + "הבית"  -> "בבית" (ב/ל/כ בולעות את ה' הידיעה)
+ *  - "מ-" + "הבית"  -> "מהבית" (מ' שומרת על ה' הידיעה!)
+ */
+export function attachHebrewPrefix(prefix: string, nextWord: string): string {
+  const cleanNext = nextWord.trim();
+  if (!cleanNext) return `${prefix}-`;
+
+  const startsWithHe = cleanNext.startsWith('ה') && cleanNext.length > 1;
+  const isVavOrBetOrLamedOrKaf = prefix === 'ב' || prefix === 'ל' || prefix === 'כ';
+
+  // כלל יידוע בעברית: ב/ל/כ משמיטות את ה' הידיעה; מ' משאירה אותה
+  if (startsWithHe && isVavOrBetOrLamedOrKaf) {
+    return `${prefix}${cleanNext.slice(1)}`;
+  }
+
+  return `${prefix}${cleanNext}`;
+}
+
+/**
+ * מחבר טוקנים למשפט טבעי לתצוגה ולהקראה (TTS)
+ * דוגמה: ["אני", "הולך", "ל-", "הבית", "עם", "איתי"]
+ * פלט:  "אני הולך לבית עם איתי"
+ */
+export function joinSentenceWithPrepositions(
+  tokens: SimpleToken[],
+  useNiqqud = false
+): string {
+  const out: string[] = [];
+  let pendingPrefix: string | null = null;
+
+  for (const token of tokens) {
+    const raw = (useNiqqud && token.niqqudWord ? token.niqqudWord : token.word).trim();
+    if (!raw) continue;
+
+    // האם הטוקן הוא אות יחס מחוברת?
+    const prefix = extractPrefixLetter(token.word);
+    if (prefix) {
+      pendingPrefix = prefix;
+      continue;
+    }
+
+    // אם ממתינה אות יחס — נחבר אותה למילה הנוכחית
+    if (pendingPrefix) {
+      out.push(attachHebrewPrefix(pendingPrefix, raw));
+      pendingPrefix = null;
+    } else {
+      out.push(raw);
+    }
+  }
+
+  // אם המשתמש עדיין לא בחר את המילה שאחרי אות היחס (בזמן בניית המשפט)
+  if (pendingPrefix) {
+    out.push(`${pendingPrefix}-`);
+  }
+
+  return out.join(' ');
+}

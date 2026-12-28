@@ -125,6 +125,10 @@ export const SYMBOL_NIQQUD_MAP: Record<string, string> = {
   'חם לי': 'חַם לִי',
   'קר לי': 'קַר לִי',
   'גשם': 'גֶּשֶׁם',
+  'יכול': 'יָכוֹל',
+  'מבין': 'מֵבִין',
+  'שמחה': 'שְׂמֵחָה',
+  'זמן': 'זְמַן',
 };
 
 export const FAMILY_NIQQUD_MAP: Record<string, { label: string; roleNote: string }> = {

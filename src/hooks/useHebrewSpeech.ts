@@ -4,6 +4,10 @@ import {
   STUDIO_AUDIO_COUNT,
 } from '../data/audioDictionary';
 import { stripNiqqud } from '../data/symbolNiqqud';
+import {
+  joinSentenceWithPrepositions,
+  type SimpleToken,
+} from '../lib/hebrewSentenceJoiner';
 
 const SPEECH_STORAGE_KEY = 'kesher_haifa_speech_enabled';
 const SPEECH_RATE_STORAGE_KEY = 'kesher_haifa_speech_rate';
@@ -521,7 +525,12 @@ export function stopSpeech(): void {
 
 export function speakHebrew(rawText: string, force = false): void {
   if (!speechEnabled && !force) return;
-  const cleaned = stripNiqqud(rawText).replace(/\s+/g, ' ').trim();
+  const unvocalized = stripNiqqud(rawText).replace(/\s+/g, ' ').trim();
+  if (!unvocalized) return;
+  const cleaned = joinSentenceWithPrepositions(
+    unvocalized.split(' ').map((word) => ({ word })),
+    false,
+  ).trim();
   if (!cleaned) return;
 
   const gen = ++utteranceGen;
@@ -578,6 +587,15 @@ export function speakHebrew(rawText: string, force = false): void {
   } else {
     dispatchBrowserUtterance(cleaned, gen, true);
   }
+}
+
+export function speakHebrewTokens(
+  tokens: ReadonlyArray<SimpleToken>,
+  force = false,
+): void {
+  const phrase = joinSentenceWithPrepositions(tokens, false);
+  if (!phrase) return;
+  speakHebrew(phrase, force);
 }
 
 export function setSpeechRate(nextRate: SpeechRate): void {
@@ -763,6 +781,13 @@ export function useHebrewSpeech() {
     speakHebrew(text, force);
   }, []);
 
+  const speakTokens = useCallback(
+    (tokens: ReadonlyArray<SimpleToken>, force = false) => {
+      speakHebrewTokens(tokens, force);
+    },
+    [],
+  );
+
   return {
     speechEnabled: state.speechEnabled,
     status: state.status,
@@ -784,6 +809,7 @@ export function useHebrewSpeech() {
     setVoiceURI: setSpeechVoiceURI,
     setVoiceSource: setSpeechVoiceSource,
     speak,
+    speakTokens,
     stop: stopSpeech,
     pause: pauseSpeech,
     resume: resumeSpeech,

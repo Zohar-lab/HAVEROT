@@ -5,9 +5,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
-import { GripVertical, Keyboard, X } from 'lucide-react';
+import { GripVertical, Keyboard, Volume2, X } from 'lucide-react';
+import { PREFIX_TO_PREPOSITION } from '../data/prepositions';
 import { resolveChipStyle, resolveIconId } from '../data/symbols';
 import { getDisplayWord } from '../data/symbolNiqqud';
+import {
+  extractPrefixLetter,
+  joinSentenceWithPrepositions,
+} from '../lib/hebrewSentenceJoiner';
 import type { SymbolToken } from '../types';
 import { AacPictogram } from './AacPictogram';
 
@@ -237,6 +242,23 @@ export function ComposerSentenceTray({
 
   const isInlineDisabled = Boolean(inlineInput?.disabled ?? disabled);
 
+  const resolveChipLabel = (word: string): string => {
+    const trimmed = word.trim();
+    if (useNiqqud) {
+      const prep = PREFIX_TO_PREPOSITION.get(trimmed);
+      if (prep?.niqqud) return prep.niqqud;
+    }
+    return getDisplayWord(word, useNiqqud, niqqudLookup);
+  };
+
+  const simpleTokens = tokens.map((tok) => ({
+    word: tok.word,
+    niqqudWord: getDisplayWord(tok.word, true, niqqudLookup),
+  }));
+  const hasPrefixClitic = tokens.some((tok) => extractPrefixLetter(tok.word) !== null);
+  const joinedSentence = joinSentenceWithPrepositions(simpleTokens, useNiqqud);
+  const joinedPlainSentence = joinSentenceWithPrepositions(simpleTokens, false);
+
   return (
     <div className="space-y-1.5">
       <div
@@ -294,7 +316,7 @@ export function ComposerSentenceTray({
               role="listitem"
               data-composer-token-idx={idx}
               tabIndex={disabled ? -1 : 0}
-              aria-label={`${getDisplayWord(tok.word, useNiqqud, niqqudLookup)} (${idx + 1} מתוך ${tokens.length}). גררו לסידור רציף או השתמשו בחיצים`}
+              aria-label={`${resolveChipLabel(tok.word)} (${idx + 1} מתוך ${tokens.length}). גררו לסידור רציף או השתמשו בחיצים`}
               style={
                 dragVisual && !isDragging
                   ? {
@@ -365,15 +387,15 @@ export function ComposerSentenceTray({
               <span className={style.iconTintClass} aria-hidden="true">
                 <AacPictogram iconId={resolveIconId(tok.word)} className="w-4 h-4" />
               </span>
-              <span>{getDisplayWord(tok.word, useNiqqud, niqqudLookup)}</span>
+              <span>{resolveChipLabel(tok.word)}</span>
               {!disabled && (
                 <button
                   type="button"
                   data-composer-remove="true"
                   aria-label={
                     useNiqqud
-                      ? `הָסֵר ${getDisplayWord(tok.word, true, niqqudLookup)}`
-                      : `הסר ${getDisplayWord(tok.word, false, niqqudLookup)}`
+                      ? `הָסֵר ${resolveChipLabel(tok.word)}`
+                      : `הסר ${resolveChipLabel(tok.word)}`
                   }
                   title={useNiqqud ? 'הָסֵר מִלָּה' : 'הסר מילה'}
                   onClick={(e) => {
@@ -446,7 +468,34 @@ export function ComposerSentenceTray({
           <span className={draggedStyle.iconTintClass}>
             <AacPictogram iconId={resolveIconId(draggedToken.word)} className="w-4 h-4" />
           </span>
-          <span>{getDisplayWord(draggedToken.word, useNiqqud, niqqudLookup)}</span>
+          <span>{resolveChipLabel(draggedToken.word)}</span>
+        </div>
+      )}
+
+      {/* Live Hebrew-joined preview when prefix clitics (ב-, ל-, מ-, כ-) are used */}
+      {hasPrefixClitic && joinedSentence && (
+        <div
+          dir="rtl"
+          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#F0F7FC] border border-[#CFE3F3] text-[#173D5C]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-semibold text-[#2571AD] shrink-0">
+              {useNiqqud ? 'כָּךְ זֶה נִקְרָא:' : 'כך זה נקרא:'}
+            </span>
+            <span className="text-sm sm:text-base font-bold truncate leading-normal">
+              {joinedSentence}
+            </span>
+          </div>
+          {onSpeakToken && !disabled && (
+            <button
+              type="button"
+              onClick={() => onSpeakToken(joinedPlainSentence)}
+              aria-label={useNiqqud ? 'הַקְרֵא מִשְׁפָּט מְחֻבָּר' : 'הקרא משפט מחובר'}
+              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#2571AD] hover:bg-white/80 cursor-pointer shrink-0 transition-colors"
+            >
+              <Volume2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       )}
 

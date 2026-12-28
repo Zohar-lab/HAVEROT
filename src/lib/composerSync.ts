@@ -1,5 +1,6 @@
 import { HEBREW_DICTIONARY_NIQQUD } from '../data/hebrewDictionary';
 import { getDisplayWord, stripNiqqud, SYMBOL_NIQQUD_MAP } from '../data/symbolNiqqud';
+import { joinSentenceWithPrepositions } from './hebrewSentenceJoiner';
 import { LIMITS } from './validation';
 import type { CustomSymbolDoc, SymbolToken } from '../types';
 
@@ -56,10 +57,11 @@ export function formatComposerTokensLine(
   useNiqqud: boolean,
   extraMap?: ReadonlyMap<string, string>,
 ): string {
-  return tokens
-    .map((tok) => getDisplayWord(tok.word, useNiqqud, extraMap).trim())
-    .filter(Boolean)
-    .join(' ');
+  const simpleTokens = tokens.map((tok) => ({
+    word: tok.word,
+    niqqudWord: getDisplayWord(tok.word, true, extraMap).trim(),
+  }));
+  return joinSentenceWithPrepositions(simpleTokens, useNiqqud);
 }
 
 function formatManualSegmentForDisplay(

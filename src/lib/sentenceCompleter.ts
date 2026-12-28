@@ -1,7 +1,9 @@
 import { AUDIO_DICTIONARY } from '../data/audioDictionary';
 import { HEBREW_DICTIONARY_NIQQUD, HEBREW_DICTIONARY_WORDS } from '../data/hebrewDictionary';
+import { PREFIX_TO_PREPOSITION, PREPOSITION_LIBRARY } from '../data/prepositions';
 import { SYMBOL_FAMILIES, resolveChipStyle, resolveIconId, WORD_TO_EMOJI } from '../data/symbols';
 import { SYMBOL_NIQQUD_MAP, stripNiqqud } from '../data/symbolNiqqud';
+import { extractPrefixLetter } from './hebrewSentenceJoiner';
 import { findBlockedMatches } from './moderation';
 
 export type SuggestionMode = 'append' | 'complete';
@@ -54,6 +56,20 @@ const HELPER_WORDS = [
   'שאלה',
   'סיימתי',
   'רגע',
+  'הולך',
+  'הולכת',
+  'חוזר',
+  'חוזרת',
+  'אוהב',
+  'אוהבת',
+  'יושב',
+  'יושבת',
+  'משחק',
+  'משחקת',
+  'רואה',
+  'שומע',
+  'אוכל',
+  'שותה',
 ];
 
 const HELPER_FAMILY_MAP: Record<string, string> = {
@@ -69,6 +85,20 @@ const HELPER_FAMILY_MAP: Record<string, string> = {
   שאלה: 'questions',
   סיימתי: 'actions',
   רגע: 'connectors',
+  הולך: 'actions',
+  הולכת: 'actions',
+  חוזר: 'actions',
+  חוזרת: 'actions',
+  אוהב: 'feelings',
+  אוהבת: 'feelings',
+  יושב: 'actions',
+  יושבת: 'actions',
+  משחק: 'actions',
+  משחקת: 'actions',
+  רואה: 'actions',
+  שומע: 'actions',
+  אוכל: 'actions',
+  שותה: 'actions',
 };
 
 const FAMILY_STYLE_MAP = new Map<string, { chipClass: string; iconTintClass: string }>();
@@ -91,10 +121,15 @@ const AUDIO_DICTIONARY_SINGLE_WORDS: string[] = Array.from(
 
 const HEBREW_PROCLITICS = new Set(['ה', 'ו', 'ב', 'ל', 'כ', 'מ']);
 
+const PREPOSITION_NIQQUD_MAP = new Map(
+  PREPOSITION_LIBRARY.map((p) => [p.word, p.niqqud]),
+);
+
 // Full searchable vocabulary for free-text prefix autocomplete
 const ALL_VOCAB: string[] = Array.from(
   new Set([
     ...SYMBOL_FAMILIES.flatMap((f) => f.symbols.map((s) => s.word)),
+    ...PREPOSITION_LIBRARY.map((p) => p.word),
     ...HELPER_WORDS,
     ...Object.keys(SYMBOL_NIQQUD_MAP),
     ...Object.keys(AUDIO_DICTIONARY).filter((k) => k.split(/\s+/).length <= 2),
@@ -170,10 +205,81 @@ const PROCLITIC_BASE_WORDS: string[] = [
   'נעליים',
 ];
 
+// Suggested noun & place pools for active Hebrew prefix clitics (ב-, ל-, מ-, כ-)
+const PREPOSITION_CATEGORY_WORDS: Record<string, string[]> = {
+  places: [
+    'כיתה',
+    'בית',
+    'חצר',
+    'שירותים',
+    'ספרייה',
+    'אולם',
+    'חדר',
+    'מסדרון',
+    'פארק',
+    'גינה',
+    'מטבח',
+    'חנות',
+    'ים',
+    'בריכה',
+  ],
+  people: [
+    'מורה',
+    'חבר',
+    'חברה',
+    'אמא',
+    'אבא',
+    'סייעת',
+    'יועצת',
+    'אח',
+    'אחות',
+    'סבתא',
+    'סבא',
+    'קבוצה',
+  ],
+  time_nouns: [
+    'הפסקה',
+    'שיעור',
+    'בוקר',
+    'צהריים',
+    'ערב',
+    'יום',
+    'לילה',
+    'חופש',
+  ],
+  verbs_infinitive: [
+    'לשחק',
+    'לקרוא',
+    'לכתוב',
+    'לנוח',
+    'ללמוד',
+    'לאכול',
+    'לשתות',
+  ],
+  furniture: ['שולחן', 'כיסא', 'תיק', 'ספר', 'מחברת', 'מחשב', 'דלת'],
+  general_nouns: ['רוח', 'כדור', 'ספר', 'מורה', 'חבר', 'חברה', 'בית', 'כיתה'],
+};
+
+function getWordsForPendingPrefix(prefixLetter: string): string[] {
+  const prep = PREFIX_TO_PREPOSITION.get(`${prefixLetter}-`);
+  const cats = prep?.suggestedNextCategories;
+  const collected: string[] = [];
+  if (cats && cats.length > 0) {
+    for (const cat of cats) {
+      const words = PREPOSITION_CATEGORY_WORDS[cat];
+      if (words) collected.push(...words);
+    }
+  } else {
+    collected.push(...PREPOSITION_CATEGORY_WORDS.general_nouns);
+  }
+  return Array.from(new Set(collected));
+}
+
 function resolveNiqqud(word: string): string | undefined {
   const clean = word.trim();
   if (SYMBOL_NIQQUD_MAP[clean]) return SYMBOL_NIQQUD_MAP[clean];
   if (HEBREW_DICTIONARY_NIQQUD[clean]) return HEBREW_DICTIONARY_NIQQUD[clean];
+  if (PREPOSITION_NIQQUD_MAP.has(clean)) return PREPOSITION_NIQQUD_MAP.get(clean);
   return undefined;
 }
 
@@ -278,18 +384,92 @@ const BIGRAM_PHRASES: Record<string, string[]> = {
   חיבוק: ['בבקשה', 'אמא', 'אבא', 'תודה'],
   חבר: ['לשחק', 'ביחד', 'שמח', 'עזרה', 'שלום'],
   חברה: ['לשחק', 'ביחד', 'שמח', 'עזרה', 'שלום'],
+  // Missing board symbols & dead-end suggestion targets
+  גאה: ['מאוד', 'היום', 'שמח', 'תודה', 'אמא'],
+  'משעמם לי': ['לשחק', 'ציור', 'מוזיקה', 'חצר', 'מחשב'],
+  'כואב לי': ['מאוד', 'עזרה', 'מורה', 'אמא', 'הפסקה'],
+  רגע: ['בבקשה', 'עכשיו', 'תודה', 'עזרה', 'הפסקה'],
+  רעב: ['מאוד', 'כריך', 'פרי', 'אוכל', 'חטיף'],
+  צמא: ['מאוד', 'מים', 'מיץ', 'חלב', 'בבקשה'],
+  טעים: ['מאוד', 'תודה', 'עוד', 'כריך', 'פרי'],
+  אמא: ['שלום', 'תודה', 'עזרה', 'חיבוק', 'בית'],
+  אבא: ['שלום', 'תודה', 'עזרה', 'חיבוק', 'בית'],
+  יועצת: ['אפשר', 'עזרה', 'שלום', 'שיחה', 'תודה'],
+  סייעת: ['אפשר', 'עזרה', 'שלום', 'תודה', 'כיתה'],
+  בית: ['אמא', 'אבא', 'לישון', 'לשחק', 'אחר כך'],
+  תיק: ['ספר', 'מחברת', 'כריך', 'מים', 'בגד'],
+  בגד: ['בית', 'להתקלח', 'חם לי', 'קר לי', 'עזרה'],
+  טלפון: ['אמא', 'אבא', 'בבקשה', 'רגע', 'תודה'],
+  לישון: ['עייף', 'בית', 'אחר כך', 'שקט', 'לילה'],
+  להתקלח: ['בית', 'מים', 'בגד', 'אחר כך', 'עכשיו'],
+  אוטובוס: ['בית', 'הסעה', 'עכשיו', 'מתי', 'תיק'],
+  הסעה: ['בית', 'אוטובוס', 'עכשיו', 'מתי', 'תיק'],
+  חצר: ['לשחק', 'כדור', 'חבר', 'חברה', 'הפסקה'],
+  כדור: ['חצר', 'לשחק', 'חבר', 'חברה', 'ביחד'],
+  מוזיקה: ['לשמוע', 'בבקשה', 'שקט', 'עכשיו', 'טוב'],
+  ציור: ['לצייר', 'עכשיו', 'בשביל', 'אמא', 'תודה'],
+  ספר: ['לקרוא', 'תיק', 'ספרייה', 'שקט', 'ביחד'],
+  'חם לי': ['מים', 'מאוד', 'הפסקה', 'חצר', 'עזרה'],
+  'קר לי': ['בגד', 'מעיל', 'מאוד', 'בית', 'עזרה'],
+  גשם: ['קר לי', 'בגד', 'כיתה', 'אוטובוס', 'בית'],
+  יכול: ['עזרה', 'לשחק', 'לכתוב', 'לקרוא', 'עכשיו'],
+  מבין: ['תודה', 'משימה', 'טוב', 'עכשיו', 'מורה'],
+  שמחה: ['מאוד', 'היום', 'ביחד', 'לשחק', 'תודה'],
+  מאוד: ['תודה', 'טוב', 'שמח', 'היום', 'עכשיו'],
+  בבקשה: ['תודה', 'מורה', 'עכשיו', 'עזרה', 'חבר'],
+  ביחד: ['לשחק', 'חבר', 'חברה', 'לקרוא', 'שמח'],
+  טוב: ['תודה', 'מאוד', 'היום', 'עכשיו', 'שמח'],
+  זמן: ['בבקשה', 'עכשיו', 'הפסקה', 'רגע', 'תודה'],
+  היום: ['שמח', 'עייף', 'כיתה', 'בית', 'שיעור'],
+  קצת: ['עזרה', 'הפסקה', 'מים', 'רגע', 'שקט'],
+  // Common everyday verbs
+  הולך: ['ל-', 'בית', 'כיתה', 'חצר', 'שירותים'],
+  הולכת: ['ל-', 'בית', 'כיתה', 'חצר', 'שירותים'],
+  חוזר: ['מ-', 'ל-', 'בית', 'כיתה', 'חצר'],
+  חוזרת: ['מ-', 'ל-', 'בית', 'כיתה', 'חצר'],
+  אוהב: ['לשחק', 'מוזיקה', 'ציור', 'ספר', 'כדור'],
+  אוהבת: ['לשחק', 'מוזיקה', 'ציור', 'ספר', 'כדור'],
+  יושב: ['ב-', 'ליד', 'כיתה', 'שולחן', 'שקט'],
+  יושבת: ['ב-', 'ליד', 'כיתה', 'שולחן', 'שקט'],
+  משחק: ['עם', 'ב-', 'כדור', 'מחשב', 'חצר'],
+  משחקת: ['עם', 'ב-', 'כדור', 'מחשב', 'חצר'],
+  רואה: ['חבר', 'מורה', 'כדור', 'ספר', 'גשם'],
+  שומע: ['מוזיקה', 'מורה', 'שקט', 'עכשיו', 'טוב'],
+  שותה: ['מים', 'מיץ', 'חלב', 'עכשיו', 'בבקשה'],
+  // Standalone prepositions
+  על: ['שולחן', 'כיסא', 'דף', 'מחשב', 'ספר'],
+  מתחת: ['שולחן', 'כיסא', 'תיק', 'כיתה'],
+  בתוך: ['תיק', 'כיתה', 'קלמר', 'חדר', 'בית'],
+  ליד: ['חבר', 'חברה', 'מורה', 'שולחן', 'חצר'],
+  בין: ['כיתה', 'חצר', 'שיעור', 'הפסקה'],
+  מאחורי: ['דלת', 'כיסא', 'בית', 'חצר'],
+  אל: ['מורה', 'חבר', 'חברה', 'אמא', 'אבא'],
+  לפני: ['אוכל', 'שיעור', 'הפסקה', 'לישון'],
+  אחרי: ['שיעור', 'אוכל', 'הפסקה', 'בית'],
+  עד: ['הפסקה', 'בית', 'אוטובוס', 'עכשיו'],
+  עם: ['חבר', 'חברה', 'מורה', 'אמא', 'אבא'],
+  בלי: ['שקט', 'עזרה', 'כדור', 'חלב'],
+  של: ['אמא', 'אבא', 'חבר', 'מורה', 'כיתה'],
+  בשביל: ['אמא', 'אבא', 'מורה', 'חבר', 'חברה'],
+  אצל: ['סבתא', 'סבא', 'חבר', 'יועצת', 'אמא'],
+  איתי: ['לשחק', 'ביחד', 'חצר', 'כיתה', 'בבקשה'],
+  איתך: ['לשחק', 'ביחד', 'שמח', 'בבקשה'],
+  לי: ['עזרה', 'קצת', 'מאוד', 'שקט', 'מים'],
+  בשבילי: ['בבקשה', 'תודה', 'עכשיו', 'מים'],
 };
 
 // Layer 2: Modified Fitzgerald Key syntactic transition probabilities (family -> next families)
 const GRAMMAR_TRANSITIONS: Record<string, string[]> = {
   connectors: ['actions', 'feelings', 'needs', 'school'],
   people: ['actions', 'feelings', 'questions', 'needs'],
-  actions: ['needs', 'school', 'food', 'connectors'],
+  actions: ['needs', 'school', 'food', 'home', 'nature', 'connectors'],
   feelings: ['connectors', 'needs', 'people'],
-  needs: ['people', 'connectors', 'school'],
+  needs: ['people', 'connectors', 'school', 'home'],
   school: ['actions', 'needs', 'feelings', 'questions'],
   food: ['feelings', 'connectors', 'people'],
-  questions: ['needs', 'school', 'actions', 'people'],
+  questions: ['needs', 'school', 'actions', 'people', 'home'],
+  home: ['actions', 'connectors', 'people', 'needs'],
+  nature: ['feelings', 'actions', 'connectors', 'people'],
 };
 
 function normalizeWord(word: string): string {
@@ -398,7 +578,7 @@ export function clearLearnedHabits(uid: string): void {
 }
 
 /**
- * Privacy-first local learning: updates only bigram frequency counts AFTER
+ * Privacy-first local learning: updates bigram & trigram frequency counts AFTER
  * a clean message passes moderation and is successfully sent. Never stores full sentences.
  */
 export function learnFromSentWords(
@@ -428,6 +608,9 @@ export function learnFromSentWords(
   increment(START_KEY, cleanWords[0]);
   for (let i = 0; i < cleanWords.length - 1; i++) {
     increment(cleanWords[i], cleanWords[i + 1]);
+  }
+  for (let i = 0; i < cleanWords.length - 2; i++) {
+    increment(`${cleanWords[i]} ${cleanWords[i + 1]}`, cleanWords[i + 2]);
   }
 
   saveHabitMap(uid, map);
@@ -510,6 +693,14 @@ export function getSentenceSuggestions({
   const lastWord = contextWords.length > 0 ? contextWords[contextWords.length - 1] : '';
   const prevWord = contextWords.length > 1 ? contextWords[contextWords.length - 2] : '';
 
+  const pendingPrefixFromTyping = typingPrefix ? extractPrefixLetter(rawLastToken) : null;
+  const pendingPrefixFromContext = extractPrefixLetter(lastWord);
+  const activePendingPrefix = pendingPrefixFromTyping ?? pendingPrefixFromContext;
+  const pendingPrefixPool = activePendingPrefix
+    ? getWordsForPendingPrefix(activePendingPrefix)
+    : [];
+  const pendingPrefixSet = new Set(pendingPrefixPool);
+
   const scores = new Map<string, { score: number; reason: SuggestionReason }>();
 
   const bump = (word: string, delta: number, reason: SuggestionReason) => {
@@ -528,7 +719,9 @@ export function getSentenceSuggestions({
   };
 
   // Mode A: Active prefix typing inside free-text input (expanded dictionary + habits + custom symbols)
-  if (typingPrefix.length >= 1) {
+  // If user literally just typed a preposition clitic like "ב-", fall through to Mode B
+  // so relevant nouns & places surface immediately at the top.
+  if (typingPrefix.length >= 1 && !pendingPrefixFromTyping) {
     const vocabPool = new Set<string>(ALL_VOCAB);
     for (const word of extraWords) {
       const clean = word.trim();
@@ -559,6 +752,9 @@ export function getSentenceSuggestions({
           base += 32;
         } else if (biHits?.includes(candidate)) {
           base += 24;
+        }
+        if (pendingPrefixSet.has(candidate)) {
+          base += 48;
         }
         bump(candidate, base, 'prefix');
       }
@@ -625,7 +821,7 @@ export function getSentenceSuggestions({
   }
 
   // Mode B: Next-word prediction (empty start, after symbol tap, or after space)
-  if (contextWords.length === 0) {
+  if (contextWords.length === 0 && !activePendingPrefix) {
     DEFAULT_STARTERS.forEach((word, idx) => {
       bump(word, 80 - idx * 6, 'phrase');
     });
@@ -636,6 +832,13 @@ export function getSentenceSuggestions({
       }
     }
   } else {
+    // Layer 0: Active Hebrew prefix clitic (ב-, ל-, מ-, כ-) — prioritize relevant nouns & places at top
+    if (activePendingPrefix && pendingPrefixPool.length > 0) {
+      pendingPrefixPool.forEach((word, idx) => {
+        bump(word, 180 - idx * 4, 'grammar');
+      });
+    }
+
     // Layer 1A: Trigram phrases
     if (prevWord && lastWord) {
       const triKey = `${prevWord} ${lastWord}`;
@@ -667,7 +870,15 @@ export function getSentenceSuggestions({
       });
     }
 
-    // Layer 3: Local habit learning (bigram frequency boost)
+    // Layer 3: Local habit learning (trigram + bigram frequency boost from user input)
+    if (prevWord && lastWord) {
+      const learnedTri = habitMap[`${prevWord} ${lastWord}`];
+      if (learnedTri) {
+        for (const [word, count] of Object.entries(learnedTri)) {
+          bump(word, 32 + Math.round(Math.log2(count + 1) * 20), 'habit');
+        }
+      }
+    }
     const learnedNexts = habitMap[lastWord];
     if (learnedNexts) {
       for (const [word, count] of Object.entries(learnedNexts)) {
@@ -676,10 +887,14 @@ export function getSentenceSuggestions({
     }
   }
 
-  // Penalize repeating the immediately preceding word (avoid "אני אני")
-  if (lastWord && scores.has(lastWord)) {
-    const existing = scores.get(lastWord)!;
-    scores.set(lastWord, { ...existing, score: existing.score - 120 });
+  // Penalize repeating words already present in the sentence (including after drag reordering)
+  const contextWordSet = new Set(contextWords);
+  for (const [candidate, existing] of scores.entries()) {
+    if (candidate === lastWord) {
+      scores.set(candidate, { ...existing, score: existing.score - 140 });
+    } else if (contextWordSet.has(candidate)) {
+      scores.set(candidate, { ...existing, score: existing.score - 110 });
+    }
   }
 
   return Array.from(scores.entries())

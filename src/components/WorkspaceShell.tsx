@@ -66,6 +66,7 @@ import {
   removeLastSyncedUnit,
   reorderComposerTokens,
 } from '../lib/composerSync';
+import { joinSentenceWithPrepositions } from '../lib/hebrewSentenceJoiner';
 import { decryptRoomPayload } from '../lib/crypto';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -341,7 +342,7 @@ export function WorkspaceShell({
   const initialAlertsLoadedRef = useRef(false);
   const seenAlertIdsRef = useRef<Set<string>>(new Set());
 
-  const { speechEnabled, toggleSpeech, speak, isActive: isSpeechActive } = useHebrewSpeech();
+  const { speechEnabled, toggleSpeech, speak, speakTokens, isActive: isSpeechActive } = useHebrewSpeech();
 
   useEffect(() => {
     return () => {
@@ -1275,15 +1276,15 @@ export function WorkspaceShell({
 
   const handleSpeakComposer = () => {
     const trimmed = manualText.trim();
-    const phrase = composerTokens
-      .map((t) => t.word)
-      .concat(trimmed ? [trimmed] : [])
-      .join(' ');
-    if (!phrase) {
+    const extraTokens = trimmed
+      ? trimmed.split(/\s+/).filter(Boolean).map((word) => ({ word }))
+      : [];
+    const tokensForSpeech = [...composerTokens, ...extraTokens];
+    if (tokensForSpeech.length === 0) {
       showToast('אין משפט להקראה');
       return;
     }
-    speak(phrase, true);
+    speakTokens(tokensForSpeech, true);
   };
 
   const submitMessage = async () => {
@@ -1310,11 +1311,7 @@ export function WorkspaceShell({
       : [];
 
     const combinedTokens = [...composerTokens, ...extraTokens].slice(0, LIMITS.TOKEN_COUNT_MAX);
-    const fullText = composerTokens
-      .map((t) => t.word)
-      .concat(trimmedManual ? [trimmedManual] : [])
-      .join(' ')
-      .trim();
+    const fullText = joinSentenceWithPrepositions(combinedTokens, false).trim();
 
     if (!fullText) {
       showToast('בחרו סמל או הקלידו מילה לפני השליחה');
@@ -1691,12 +1688,17 @@ export function WorkspaceShell({
             <div className="flex items-center gap-2 min-w-0">
               <img
                 src="./logo.png"
-                alt="מאמן תקשורת סמלים"
+                alt="לוגו חברימ.ות"
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
               />
-              <span className="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate whitespace-nowrap font-[var(--font-display)] leading-normal">
-                {effectiveNiqqud ? 'מְאַמֵּן תִּקְשׁוֹרֶת סְמָלִים' : 'מאמן תקשורת סמלים'}
-              </span>
+              <div className="min-w-0 leading-tight">
+                <span className="brand-wordmark block text-base sm:text-xl font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+                  חברימ<span className="text-[#2571AD]">.</span>ות
+                </span>
+                <span className="hidden xl:block text-[11px] font-medium text-slate-500 truncate whitespace-nowrap mt-0.5">
+                  {effectiveNiqqud ? 'מְאַמֵּן תִּקְשׁוֹרֶת חֲלִיפִית' : 'מאמן תקשורת חליפית'}
+                </span>
+              </div>
             </div>
           </div>
 

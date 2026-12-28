@@ -169,11 +169,14 @@ function WorkspaceApp() {
         <div className="text-center space-y-2.5">
           <img
             src="./logo.png"
-            alt="לוגו מאמן תקשורת סמלים"
+            alt="לוגו חברימ.ות"
             className="w-20 h-20 rounded-2xl border border-slate-200/90 bg-white p-1 mx-auto object-contain shadow-xs"
           />
-          <div className="text-lg font-bold text-slate-900 font-[var(--font-display)]">
-            מאמן תקשורת סמלים
+          <div className="brand-wordmark text-2xl font-bold text-slate-900 leading-tight">
+            חברימ<span className="text-[#2571AD]">.</span>ות
+          </div>
+          <div className="text-sm font-medium text-[#2571AD] -mt-1">
+            מאמן תקשורת חליפית
           </div>
           <p className="text-sm text-slate-500">טוען סביבת עבודה ארגונית...</p>
           <button

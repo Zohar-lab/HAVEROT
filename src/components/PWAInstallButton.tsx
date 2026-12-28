@@ -92,7 +92,7 @@ export function HomeShortcutModal({
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="./apple-touch-icon.png"
-              alt="מאמן תקשורת סמלים"
+              alt="לוגו חברימ.ות"
               className="w-10 h-10 rounded-xl border border-slate-200 bg-white shrink-0"
             />
             <div className="min-w-0">
@@ -172,7 +172,7 @@ export function HomeShortcutModal({
                   </li>
                   <li>
                     בחרו <strong>שמירה ושיתוף ← יצירת קיצור דרך</strong> (או{' '}
-                    <strong>התקן את מאמן תקשורת סמלים</strong>).
+                    <strong>התקן את חברימ.ות</strong>).
                   </li>
                   <li>
                     אשרו בלחיצה על <strong>צור / התקן</strong> כדי שהסמל יופיע בשולחן העבודה.
@@ -242,7 +242,7 @@ export function HomeShortcutModal({
                 </ol>
               </div>
               <p className="text-xs text-slate-500">
-                לאחר ההוספה האפליקציה תיפתח במסך מלא עם הסמל <strong>מאמן סמלים</strong>.
+                לאחר ההוספה האפליקציה תיפתח במסך מלא עם הסמל <strong>חברימ.ות</strong>.
               </p>
             </div>
           )}

@@ -54,6 +54,7 @@ import {
   removeLastSyncedUnit,
   reorderComposerTokens,
 } from '../lib/composerSync';
+import { joinSentenceWithPrepositions } from '../lib/hebrewSentenceJoiner';
 import {
   buildDemoRoomUrl,
   clearDemoRoomState,
@@ -218,7 +219,7 @@ export function DemoWorkspace({
   const isStudent = role === 'student';
   const effectiveNiqqud = resolveUseNiqqud(a11ySettings.niqqudMode, isStudent);
   const isFocusMode = a11ySettings.focusMode;
-  const { speechEnabled, toggleSpeech, speak } = useHebrewSpeech();
+  const { speechEnabled, toggleSpeech, speak, speakTokens } = useHebrewSpeech();
 
   const myDisplayName = isStudent ? 'תלמיד (אני)' : 'מורה (אני)';
   const otherRole: DemoRole = isStudent ? 'teacher' : 'student';
@@ -703,10 +704,7 @@ export function DemoWorkspace({
       const fullText = (
         overrideText
           ? overrideText
-          : composerTokens
-              .map((t) => t.word)
-              .concat(trimmedManual ? [trimmedManual] : [])
-              .join(' ')
+          : joinSentenceWithPrepositions(combinedTokens, false)
       ).trim();
 
       if (!fullText) {
@@ -879,16 +877,15 @@ export function DemoWorkspace({
 
   const handleSpeakDraft = () => {
     const trimmed = manualText.trim();
-    const phrase = composerTokens
-      .map((t) => t.word)
-      .concat(trimmed ? [trimmed] : [])
-      .join(' ')
-      .trim();
-    if (!phrase) {
+    const extraTokens = trimmed
+      ? trimmed.split(/\s+/).filter(Boolean).map((word) => ({ word }))
+      : [];
+    const tokensForSpeech = [...composerTokens, ...extraTokens];
+    if (tokensForSpeech.length === 0) {
       showToast(effectiveNiqqud ? 'אֵין מִשְׁפָּט לְהַקְרָאָה' : 'אין משפט להקראה');
       return;
     }
-    speak(phrase, true);
+    speakTokens(tokensForSpeech, true);
   };
 
   const handleCopyCode = async () => {
@@ -1044,16 +1041,19 @@ export function DemoWorkspace({
 
             <img
               src="./logo.png"
-              alt="לוגו מאמן תקשורת סמלים"
-              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
+              alt="לוגו חברימ.ות"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
             />
 
-            <div className="min-w-0">
-              <span className="text-sm sm:text-base font-bold text-slate-900 truncate block font-[var(--font-display)]">
-                {effectiveNiqqud ? 'שִׂיחַ סְמָלִים · הַדְגָּמָה' : 'שיח סמלים · הדגמה'}
+            <div className="min-w-0 leading-tight">
+              <span className="brand-wordmark block text-base sm:text-lg font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+                חברימ<span className="text-[#2571AD]">.</span>ות
+                <span className="font-sans text-xs sm:text-sm font-semibold text-slate-500">
+                  {' · '}{effectiveNiqqud ? 'הַדְגָּמָה' : 'הדגמה'}
+                </span>
               </span>
-              <p className="text-[11px] text-slate-500 truncate hidden xl:block">
-                הדגמה מקומית מלאה בדפדפן · ללא חיבור לענן
+              <p className="text-[11px] font-medium text-slate-500 truncate hidden xl:block mt-0.5">
+                {effectiveNiqqud ? 'מְאַמֵּן תִּקְשׁוֹרֶת חֲלִיפִית' : 'מאמן תקשורת חליפית'} · מקומי ללא חיבור לענן
               </p>
             </div>
           </div>

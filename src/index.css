@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Heebo", system-ui, -apple-system, sans-serif;
+  --font-display: "Fredoka", "Heebo", system-ui, -apple-system, sans-serif;
+  --font-brand: "Fredoka", "Heebo", system-ui, -apple-system, sans-serif;
   --font-sans: "Assistant", "Heebo", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
@@ -29,6 +30,11 @@
   a {
     touch-action: manipulation;
   }
+}
+
+.brand-wordmark {
+  font-family: var(--font-brand);
+  letter-spacing: -0.01em;
 }
 
 .tabular-nums {
