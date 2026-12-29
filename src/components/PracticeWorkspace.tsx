@@ -31,6 +31,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
+import { getPunctuationDisplayLabel, isPunctuationWord } from '../data/punctuation';
 import {
   resolveChipStyle,
   resolveIconId,
@@ -864,18 +865,26 @@ export function PracticeWorkspace({
                       {entry.tokens.length > 0 ? (
                         entry.tokens.map((tok, idx) => {
                           const style = resolveChipStyle(tok.word);
+                          const isPunct = isPunctuationWord(tok.word);
+                          const punctLabel = isPunct
+                            ? getPunctuationDisplayLabel(tok.word, effectiveNiqqud) ?? tok.word
+                            : undefined;
                           return (
                             <span
                               key={`${entry.id}-${tok.word}-${idx}`}
+                              title={punctLabel}
+                              aria-label={punctLabel}
                               className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold ${style.chipClass}`}
                             >
                               <span className={style.iconTintClass} aria-hidden="true">
                                 <AacPictogram
                                   iconId={resolveIconId(tok.word)}
-                                  className="w-3.5 h-3.5"
+                                  className={isPunct ? 'w-4 h-4' : 'w-3.5 h-3.5'}
                                 />
                               </span>
-                              <span>{getDisplayWord(tok.word, effectiveNiqqud, niqqudLookup)}</span>
+                              {!isPunct && (
+                                <span>{getDisplayWord(tok.word, effectiveNiqqud, niqqudLookup)}</span>
+                              )}
                             </span>
                           );
                         })

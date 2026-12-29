@@ -1,5 +1,6 @@
 import { RotateCcw, Sparkles } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
+import { getPunctuationDisplayLabel } from '../data/punctuation';
 import { getDisplayWord } from '../data/symbolNiqqud';
 import type { SentenceSuggestion } from '../lib/sentenceCompleter';
 import { AacPictogram } from './AacPictogram';
@@ -74,9 +75,10 @@ export function SentenceSuggestionBar({
 
       <div className="flex flex-wrap items-center gap-1.5">
         {suggestions.map((sug, index) => {
-          const label = useNiqqud
-            ? sug.displayNiqqud || getDisplayWord(sug.word, true)
-            : sug.word;
+          const punctLabel = getPunctuationDisplayLabel(sug.word, useNiqqud);
+          const label =
+            punctLabel ||
+            (useNiqqud ? sug.displayNiqqud || getDisplayWord(sug.word, true) : sug.word);
           const showPrefixHighlight =
             !useNiqqud &&
             sug.mode === 'complete' &&

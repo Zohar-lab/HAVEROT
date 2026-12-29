@@ -319,6 +319,70 @@ export function AacPictogram({ iconId, className = 'w-8 h-8' }: AacPictogramProp
       return <User className={className} strokeWidth={2.25} />;
     case 'exit':
       return <DoorOpen className={className} strokeWidth={1.9} />;
+    case 'punct_period':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          <circle cx="18" cy="18" r="13" fill="currentColor" fillOpacity="0.09" />
+          <circle cx="18" cy="24.5" r="4.2" fill="currentColor" />
+        </svg>
+      );
+    case 'punct_comma':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          <circle cx="18" cy="18" r="13" fill="currentColor" fillOpacity="0.09" />
+          <circle cx="18.5" cy="18.5" r="3.4" fill="currentColor" />
+          <path
+            d="M21 19.5c0 4.5-2.2 7.8-5.5 9.5"
+            stroke="currentColor"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case 'punct_question':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          <circle cx="18" cy="18" r="13" fill="currentColor" fillOpacity="0.09" />
+          <path
+            d="M13.5 13.3c0-2.6 2-4.6 4.7-4.6 2.6 0 4.6 1.8 4.6 4.3 0 2.1-1.3 3.2-3 4.2-1.4.8-2 1.7-2 3.1v.9"
+            stroke="currentColor"
+            strokeWidth="3.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="17.8" cy="26.5" r="2.2" fill="currentColor" />
+        </svg>
+      );
+    case 'punct_exclamation':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          <circle cx="18" cy="18" r="13" fill="currentColor" fillOpacity="0.09" />
+          <path
+            d="M18 8.5v12.5"
+            stroke="currentColor"
+            strokeWidth="3.6"
+            strokeLinecap="round"
+          />
+          <circle cx="18" cy="26.5" r="2.3" fill="currentColor" />
+        </svg>
+      );
+    case 'punct_colon':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          <circle cx="18" cy="18" r="13" fill="currentColor" fillOpacity="0.09" />
+          <circle cx="18" cy="13" r="2.7" fill="currentColor" />
+          <circle cx="18" cy="23.5" r="2.7" fill="currentColor" />
+        </svg>
+      );
+    case 'punct_ellipsis':
+      return (
+        <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+          <circle cx="18" cy="18" r="13" fill="currentColor" fillOpacity="0.09" />
+          <circle cx="10.5" cy="22" r="2.5" fill="currentColor" />
+          <circle cx="18" cy="22" r="2.5" fill="currentColor" />
+          <circle cx="25.5" cy="22" r="2.5" fill="currentColor" />
+        </svg>
+      );
     default:
       return <MessageCircle className={className} strokeWidth={1.9} />;
   }

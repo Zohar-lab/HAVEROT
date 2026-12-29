@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { GripVertical, Keyboard, Volume2, X } from 'lucide-react';
 import { PREFIX_TO_PREPOSITION } from '../data/prepositions';
+import { getPunctuationDisplayLabel, isPunctuationWord } from '../data/punctuation';
 import { resolveChipStyle, resolveIconId } from '../data/symbols';
 import { getDisplayWord } from '../data/symbolNiqqud';
 import {
@@ -246,6 +247,8 @@ export function ComposerSentenceTray({
 
   const resolveChipLabel = (word: string): string => {
     const trimmed = word.trim();
+    const punctLabel = getPunctuationDisplayLabel(trimmed, useNiqqud);
+    if (punctLabel) return punctLabel;
     if (useNiqqud) {
       const prep = PREFIX_TO_PREPOSITION.get(trimmed);
       if (prep?.niqqud) return prep.niqqud;
@@ -389,9 +392,12 @@ export function ComposerSentenceTray({
                 />
               )}
               <span className={style.iconTintClass} aria-hidden="true">
-                <AacPictogram iconId={resolveIconId(tok.word)} className="w-4 h-4" />
+                <AacPictogram
+                  iconId={resolveIconId(tok.word)}
+                  className={isPunctuationWord(tok.word) ? 'w-5 h-5' : 'w-4 h-4'}
+                />
               </span>
-              <span>{resolveChipLabel(tok.word)}</span>
+              {!isPunctuationWord(tok.word) && <span>{resolveChipLabel(tok.word)}</span>}
               {!disabled && (
                 <button
                   type="button"
@@ -470,9 +476,14 @@ export function ComposerSentenceTray({
         >
           <GripVertical className="w-3.5 h-3.5 opacity-60 shrink-0" />
           <span className={draggedStyle.iconTintClass}>
-            <AacPictogram iconId={resolveIconId(draggedToken.word)} className="w-4 h-4" />
+            <AacPictogram
+              iconId={resolveIconId(draggedToken.word)}
+              className={isPunctuationWord(draggedToken.word) ? 'w-5 h-5' : 'w-4 h-4'}
+            />
           </span>
-          <span>{resolveChipLabel(draggedToken.word)}</span>
+          {!isPunctuationWord(draggedToken.word) && (
+            <span>{resolveChipLabel(draggedToken.word)}</span>
+          )}
         </div>
       )}
 

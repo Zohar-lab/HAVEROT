@@ -58,6 +58,7 @@ import {
   X,
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
+import { getPunctuationDisplayLabel, isPunctuationWord } from '../data/punctuation';
 import {
   resolveChipStyle,
   resolveIconId,
@@ -2589,18 +2590,26 @@ export function WorkspaceShell({
                           <div className="flex flex-wrap gap-1.5 mb-2">
                             {tokens.map((tok, i) => {
                               const style = resolveChipStyle(tok.word);
+                              const isPunct = isPunctuationWord(tok.word);
+                              const punctLabel = isPunct
+                                ? getPunctuationDisplayLabel(tok.word, effectiveNiqqud) ?? tok.word
+                                : undefined;
                               return (
                                 <span
                                   key={`${msg.id}-tok-${i}`}
+                                  title={punctLabel}
+                                  aria-label={punctLabel}
                                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs sm:text-sm font-semibold ${style.chipClass}`}
                                 >
-                                  <span className={style.iconTintClass}>
+                                  <span className={style.iconTintClass} aria-hidden="true">
                                     <AacPictogram
                                       iconId={resolveIconId(tok.word)}
                                       className="w-4 h-4"
                                     />
                                   </span>
+                                  {!isPunct && (
                                     <span>{getDisplayWord(tok.word, effectiveNiqqud, niqqudLookup)}</span>
+                                  )}
                                 </span>
                               );
                             })}

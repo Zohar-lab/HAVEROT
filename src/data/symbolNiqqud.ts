@@ -169,6 +169,7 @@ export const FAMILY_NIQQUD_MAP: Record<string, { label: string; roleNote: string
   people: { label: 'אֲנָשִׁים', roleNote: 'מִי אִתִּי' },
   home: { label: 'בַּיִת וְיוֹמְיוֹם', roleNote: 'שִׁגְרָה וַחֲפָצִים' },
   nature: { label: 'טֶבַע וּפְנַאי', roleNote: 'חָצֵר וְזְמַן פָּנוּי' },
+  punctuation: { label: 'פִּסּוּק', roleNote: 'סִימָנֵי פִּסּוּק' },
 };
 
 export function getDisplayWord(
@@ -196,7 +197,16 @@ export function getDisplaySentence(
   if (extraMap?.get(trimmed)) return extraMap.get(trimmed)!;
   return trimmed
     .split(/(\s+)/)
-    .map((part) => SYMBOL_NIQQUD_MAP[part] || extraMap?.get(part) || part)
+    .map((part) => {
+      if (!part || /^\s+$/.test(part)) return part;
+      const match = part.match(/^([.,!?;:()\[\]"'״׳…]*)(.+?)([.,!?;:()\[\]"'״׳…]*)$/);
+      if (!match) {
+        return SYMBOL_NIQQUD_MAP[part] || extraMap?.get(part) || part;
+      }
+      const [, lead, core, trail] = match;
+      const vocalizedCore = SYMBOL_NIQQUD_MAP[core] || extraMap?.get(core) || core;
+      return `${lead}${vocalizedCore}${trail}`;
+    })
     .join('');
 }
 

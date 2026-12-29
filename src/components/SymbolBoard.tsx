@@ -25,6 +25,11 @@ import {
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
 import {
+  getPunctuationDisplayLabel,
+  isPunctuationWord,
+  QUICK_PUNCTUATION_ITEMS,
+} from '../data/punctuation';
+import {
   CORE_QUICK_WORDS,
   resolveChipStyle,
   SYMBOL_FAMILIES,
@@ -123,6 +128,12 @@ function FamilyIcon({ iconKey }: { iconKey: SymbolFamily['iconKey'] | 'custom' }
       return <Home className={cls} strokeWidth={2.2} />;
     case 'sun':
       return <Sun className={cls} strokeWidth={2.2} />;
+    case 'punctuation':
+      return (
+        <span className="text-[13px] sm:text-sm font-black leading-none tracking-tight">
+          ?!
+        </span>
+      );
     case 'custom':
       return <Sparkles className={cls} strokeWidth={2.2} />;
   }
@@ -226,7 +237,9 @@ export function SymbolBoard({
         builtIn.push({
           key: `${family.id}:${sym.word}`,
           word: sym.word,
-          displayWord: getDisplayWord(sym.word, useNiqqud),
+          displayWord:
+            getPunctuationDisplayLabel(sym.word, useNiqqud) ??
+            getDisplayWord(sym.word, useNiqqud),
           emoji: sym.emoji,
           iconId: sym.iconId,
           cardClass: sym.cardClass || family.cardClass,
@@ -265,7 +278,7 @@ export function SymbolBoard({
 
   const handlePickSymbol = useCallback(
     (word: string, emoji: string) => {
-      if (!CORE_WORD_SET.has(word)) {
+      if (!CORE_WORD_SET.has(word) && !isPunctuationWord(word)) {
         setRecents((prev) => [word, ...prev.filter((w) => w !== word)].slice(0, 8));
       }
       onSelectSymbol({ word, emoji });
@@ -300,7 +313,9 @@ export function SymbolBoard({
     const baseEntries: BoardEntry[] = builtIn.symbols.map((sym) => ({
       key: `${builtIn.id}:${sym.word}`,
       word: sym.word,
-      displayWord: getDisplayWord(sym.word, useNiqqud),
+      displayWord:
+        getPunctuationDisplayLabel(sym.word, useNiqqud) ??
+        getDisplayWord(sym.word, useNiqqud),
       emoji: sym.emoji,
       iconId: sym.iconId,
       cardClass: sym.cardClass || builtIn.cardClass,
@@ -359,6 +374,18 @@ export function SymbolBoard({
         familyLabel: 'ליבה',
       });
     }
+    for (const punct of QUICK_PUNCTUATION_ITEMS) {
+      map.set(`quick-punct:${punct.word}`, {
+        key: `quick-punct:${punct.word}`,
+        word: punct.word,
+        displayWord: useNiqqud ? punct.niqqudLabel : punct.label,
+        emoji: punct.emoji,
+        iconId: punct.iconId,
+        cardClass: '',
+        iconTintClass: '',
+        familyLabel: 'פיסוק',
+      });
+    }
     return map;
   }, [useNiqqud, visibleEntries]);
 
@@ -371,7 +398,7 @@ export function SymbolBoard({
     onActivate: (itemId) => {
       const entry = gridItemById.get(itemId);
       if (!entry) return;
-      if (maskEditMode && !itemId.startsWith('quick:')) {
+      if (maskEditMode && !itemId.startsWith('quick:') && !itemId.startsWith('quick-punct:')) {
         toggleMaskedWord(entry.word);
         return;
       }
@@ -705,6 +732,50 @@ export function SymbolBoard({
                 <AacPictogram iconId={item.iconId} className="w-4 h-4" />
               </span>
               <span>{displayWord}</span>
+            </button>
+          );
+        })}
+
+        <span className="w-px h-6 bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+        <span className="text-[11px] font-semibold text-slate-500 ml-0.5 shrink-0 whitespace-nowrap">
+          {useNiqqud ? 'פִּסּוּק:' : 'פיסוק:'}
+        </span>
+
+        {QUICK_PUNCTUATION_ITEMS.map((item) => {
+          const style = resolveChipStyle(item.word);
+          const punctLabel = useNiqqud ? item.niqqudLabel : item.label;
+          const quickId = `quick-punct:${item.word}`;
+          const handlers = inputController.getPointerHandlers(quickId);
+          const isHolding = inputController.holdingId === quickId;
+          const isPreview = inputController.previewId === quickId;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={disabled}
+              title={punctLabel}
+              aria-label={punctLabel}
+              onPointerDown={handlers.onPointerDown}
+              onPointerEnter={handlers.onPointerEnter}
+              onPointerLeave={handlers.onPointerLeave}
+              onPointerUp={handlers.onPointerUp}
+              onPointerCancel={handlers.onPointerCancel}
+              onClick={handlers.onClick}
+              onKeyDown={handlers.onKeyDown}
+              className={`relative overflow-hidden inline-flex items-center justify-center min-w-[42px] min-h-[40px] px-2 py-1.5 rounded-xl border text-sm font-bold transition-transform active:scale-95 cursor-pointer disabled:opacity-50 shrink-0 ${style.chipClass} ${
+                isPreview ? 'ring-2 ring-blue-600' : ''
+              }`}
+            >
+              {isHolding && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 right-0 bg-blue-500/20 pointer-events-none"
+                  style={{ width: `${Math.round(inputController.holdProgress * 100)}%` }}
+                />
+              )}
+              <span className={style.iconTintClass} aria-hidden="true">
+                <AacPictogram iconId={item.iconId} className="w-5 h-5" />
+              </span>
             </button>
           );
         })}

@@ -1,4 +1,5 @@
 import type { SymbolToken } from '../types';
+import { PUNCTUATION_ITEMS } from './punctuation';
 
 export interface SymbolItem {
   word: string;
@@ -27,7 +28,8 @@ export interface SymbolFamily {
     | 'utensils'
     | 'users'
     | 'home'
-    | 'sun';
+    | 'sun'
+    | 'punctuation';
   /** Balanced, sensory-friendly muted pastel Fitzgerald palette */
   cardClass: string;
   iconTintClass: string;
@@ -348,6 +350,22 @@ export const SYMBOL_FAMILIES: SymbolFamily[] = [
       { word: 'קר לי', emoji: '❄️', iconId: 'default' },
       { word: 'גשם', emoji: '🌧️', iconId: 'water' },
     ],
+  },
+  {
+    id: 'punctuation',
+    label: 'פיסוק',
+    roleNote: 'סימני פיסוק',
+    iconKey: 'punctuation',
+    cardClass: 'bg-[#F5F6F8] border-[#D3D9E4] hover:border-[#7B8BA5] text-[#222B3B]',
+    iconTintClass: 'text-[#475569]',
+    tabActiveClass: 'bg-[#475569] border-[#475569] text-white shadow-sm',
+    tabDotColor: 'bg-[#475569]',
+    chipClass: 'bg-[#F5F6F8] border-[#D3D9E4] text-[#222B3B]',
+    symbols: PUNCTUATION_ITEMS.map((item) => ({
+      word: item.word,
+      emoji: item.emoji,
+      iconId: item.iconId,
+    })),
   },
 ];
 

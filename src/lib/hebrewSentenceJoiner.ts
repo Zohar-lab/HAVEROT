@@ -1,3 +1,4 @@
+import { isPunctuationWord } from '../data/punctuation';
 import { PREFIX_TO_PREPOSITION } from '../data/prepositions';
 
 export interface SimpleToken {
@@ -98,6 +99,20 @@ export function joinSentenceWithPrepositions(
   for (const token of tokens) {
     const raw = (useNiqqud && token.niqqudWord ? token.niqqudWord : token.word).trim();
     if (!raw) continue;
+
+    // סימן פיסוק נצמד למילה הקודמת ללא רווח (וגם אינו מתחבר לאות יחס)
+    if (isPunctuationWord(raw) || isPunctuationWord(token.word)) {
+      if (pendingPrefix) {
+        out.push(`${pendingPrefix}-`);
+        pendingPrefix = null;
+      }
+      if (out.length > 0) {
+        out[out.length - 1] = `${out[out.length - 1]}${raw}`;
+      } else {
+        out.push(raw);
+      }
+      continue;
+    }
 
     // האם הטוקן הוא אות יחס מחוברת?
     const prefix = extractPrefixLetter(token.word);

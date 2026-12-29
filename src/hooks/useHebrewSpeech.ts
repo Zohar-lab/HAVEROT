@@ -3,6 +3,7 @@ import {
   resolveAudioSequence,
   STUDIO_AUDIO_COUNT,
 } from '../data/audioDictionary';
+import { getPunctuationSpokenName } from '../data/punctuation';
 import { stripNiqqud } from '../data/symbolNiqqud';
 import {
   joinSentenceWithPrepositions,
@@ -525,7 +526,10 @@ export function stopSpeech(): void {
 
 export function speakHebrew(rawText: string, force = false): void {
   if (!speechEnabled && !force) return;
-  const unvocalized = stripNiqqud(rawText).replace(/\s+/g, ' ').trim();
+  const trimmedRaw = rawText.trim();
+  const spokenPunctName = getPunctuationSpokenName(trimmedRaw);
+  const sourceText = spokenPunctName ?? rawText;
+  const unvocalized = stripNiqqud(sourceText).replace(/\s+/g, ' ').trim();
   if (!unvocalized) return;
   const cleaned = joinSentenceWithPrepositions(
     unvocalized.split(' ').map((word) => ({ word })),

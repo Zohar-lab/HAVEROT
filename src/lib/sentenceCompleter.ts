@@ -1,6 +1,11 @@
 import { AUDIO_DICTIONARY } from '../data/audioDictionary';
 import { HEBREW_DICTIONARY_NIQQUD, HEBREW_DICTIONARY_WORDS } from '../data/hebrewDictionary';
 import { PREFIX_TO_PREPOSITION, PREPOSITION_LIBRARY } from '../data/prepositions';
+import {
+  CLAUSE_BREAK_PUNCTUATION,
+  isPunctuationWord,
+  SENTENCE_END_PUNCTUATION,
+} from '../data/punctuation';
 import { SYMBOL_FAMILIES, resolveChipStyle, resolveIconId, WORD_TO_EMOJI } from '../data/symbols';
 import { SYMBOL_NIQQUD_MAP, stripNiqqud } from '../data/symbolNiqqud';
 import { extractPrefixLetter } from './hebrewSentenceJoiner';
@@ -275,8 +280,11 @@ function getWordsForPendingPrefix(prefixLetter: string): string[] {
   return Array.from(new Set(collected));
 }
 
+const QUESTION_STARTERS = new Set(['מה', 'מי', 'איפה', 'מתי', 'למה', 'אפשר']);
+
 function resolveNiqqud(word: string): string | undefined {
   const clean = word.trim();
+  if (isPunctuationWord(clean)) return clean;
   if (SYMBOL_NIQQUD_MAP[clean]) return SYMBOL_NIQQUD_MAP[clean];
   if (HEBREW_DICTIONARY_NIQQUD[clean]) return HEBREW_DICTIONARY_NIQQUD[clean];
   if (PREPOSITION_NIQQUD_MAP.has(clean)) return PREPOSITION_NIQQUD_MAP.get(clean);
@@ -605,7 +613,7 @@ export function learnFromSentWords(
   blockedWords: string[],
 ): void {
   const cleanWords = words
-    .map((w) => stripNiqqud(w).replace(/[.,!?;:"'()]/g, '').trim())
+    .map((w) => stripNiqqud(w).replace(/[.,!?;:"'()…]/g, '').trim())
     .filter((w) => w.length >= 1 && w.length <= 24);
 
   if (cleanWords.length === 0) return;
@@ -704,15 +712,38 @@ export function getSentenceSuggestions({
     ? manualParts.slice(0, -1)
     : manualParts;
 
-  const contextWords = [...composerWords, ...completedManualWords]
-    .map((w) => stripNiqqud(w).replace(/[.,!?;:()\[\]"'״׳]+$/g, '').trim())
+  const rawTokensBeforeTyping = [...composerWords, ...completedManualWords];
+
+  // Respect sentence-ending and clause-break punctuation boundaries
+  let lastSentenceEndIdx = -1;
+  for (let i = rawTokensBeforeTyping.length - 1; i >= 0; i -= 1) {
+    const t = rawTokensBeforeTyping[i].trim();
+    if (SENTENCE_END_PUNCTUATION.has(t) || /(?:\.{3}|[.?!])$/.test(t)) {
+      lastSentenceEndIdx = i;
+      break;
+    }
+  }
+  const activeClauseRaw =
+    lastSentenceEndIdx >= 0
+      ? rawTokensBeforeTyping.slice(lastSentenceEndIdx + 1)
+      : rawTokensBeforeTyping;
+
+  const lastRawInClause =
+    activeClauseRaw.length > 0
+      ? activeClauseRaw[activeClauseRaw.length - 1].trim()
+      : '';
+  const afterClauseBreak =
+    CLAUSE_BREAK_PUNCTUATION.has(lastRawInClause) || /[,:]$/.test(lastRawInClause);
+
+  const contextWords = activeClauseRaw
+    .map((w) => stripNiqqud(w).replace(/[.,!?;:()\[\]"'״׳…]+$/g, '').trim())
     .filter(Boolean);
 
   const lastWord = contextWords.length > 0 ? contextWords[contextWords.length - 1] : '';
   const prevWord = contextWords.length > 1 ? contextWords[contextWords.length - 2] : '';
 
   const pendingPrefixFromTyping = typingPrefix ? extractPrefixLetter(rawLastToken) : null;
-  const pendingPrefixFromContext = extractPrefixLetter(lastWord);
+  const pendingPrefixFromContext = afterClauseBreak ? null : extractPrefixLetter(lastWord);
   const activePendingPrefix = pendingPrefixFromTyping ?? pendingPrefixFromContext;
   const pendingPrefixPool = activePendingPrefix
     ? getWordsForPendingPrefix(activePendingPrefix)
@@ -838,7 +869,7 @@ export function getSentenceSuggestions({
       });
   }
 
-  // Mode B: Next-word prediction (empty start, after symbol tap, or after space)
+  // Mode B: Next-word prediction (empty start, after sentence end, after symbol tap, or after space)
   if (contextWords.length === 0 && !activePendingPrefix) {
     DEFAULT_STARTERS.forEach((word, idx) => {
       bump(word, 80 - idx * 6, 'phrase');
@@ -849,6 +880,11 @@ export function getSentenceSuggestions({
         bump(word, 25 + Math.round(Math.log2(count + 1) * 18), 'habit');
       }
     }
+  } else if (afterClauseBreak && !activePendingPrefix) {
+    // After a comma or colon, favor connectors & natural continuation words
+    ['וגם', 'אבל', 'כי', 'אז', 'ו-', 'אני', 'אפשר'].forEach((word, idx) => {
+      bump(word, 95 - idx * 7, 'grammar');
+    });
   } else {
     // Layer 0: Active Hebrew prefix clitic (ב-, ל-, מ-, כ-) — prioritize relevant nouns & places at top
     if (activePendingPrefix && pendingPrefixPool.length > 0) {
@@ -901,6 +937,16 @@ export function getSentenceSuggestions({
     if (learnedNexts) {
       for (const [word, count] of Object.entries(learnedNexts)) {
         bump(word, 18 + Math.round(Math.log2(count + 1) * 16), 'habit');
+      }
+    }
+
+    // Subtle sentence-ending punctuation suggestion once a clause has >= 2 words
+    if (!activePendingPrefix && contextWords.length >= 2) {
+      const startsAsQuestion = QUESTION_STARTERS.has(contextWords[0]);
+      if (startsAsQuestion) {
+        bump('?', 55, 'grammar');
+      } else {
+        bump('.', 28, 'grammar');
       }
     }
   }

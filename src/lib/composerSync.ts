@@ -91,7 +91,13 @@ function formatManualSegmentForDisplay(
         return stripNiqqud(part);
       }
       const clean = stripNiqqud(part);
-      return SYMBOL_NIQQUD_MAP[clean] || extraMap?.get(clean) || clean;
+      const match = clean.match(/^([.,!?;:()\[\]"'״׳…]*)(.+?)([.,!?;:()\[\]"'״׳…]*)$/);
+      if (!match) {
+        return SYMBOL_NIQQUD_MAP[clean] || extraMap?.get(clean) || clean;
+      }
+      const [, lead, core, trail] = match;
+      const vocalizedCore = SYMBOL_NIQQUD_MAP[core] || extraMap?.get(core) || core;
+      return `${lead}${vocalizedCore}${trail}`;
     })
     .join('');
 }
@@ -120,7 +126,11 @@ export function formatSyncedTextInputValue(
   if (/^\s+$/.test(manualLine)) {
     return `${tokensLine} `;
   }
-  return `${tokensLine} ${manualLine.replace(/^\s+/, '')}`;
+  const trimmedManual = manualLine.replace(/^\s+/, '');
+  if (/^(?:\.{3}|[.,?!:])/.test(manualLine)) {
+    return `${tokensLine}${trimmedManual}`;
+  }
+  return `${tokensLine} ${trimmedManual}`;
 }
 
 /**
