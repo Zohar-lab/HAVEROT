@@ -14,10 +14,16 @@ import {
   Bot,
   CalendarClock,
   Check,
+  ChevronDown,
   Copy,
   Delete,
   ExternalLink,
+  FolderKanban,
   Hand,
+  HeartHandshake,
+  Link2,
+  LogIn,
+  MoreVertical,
   PauseCircle,
   PenLine,
   Plus,
@@ -25,11 +31,14 @@ import {
   Send,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Undo2,
+  User,
   Users,
   Volume2,
   VolumeX,
+  Wrench,
   X,
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
@@ -112,9 +121,9 @@ import { SentenceSuggestionBar } from './SentenceSuggestionBar';
 import { SymbolBoard } from './SymbolBoard';
 import { VisualScheduleModal } from './VisualScheduleModal';
 import {
-  ManagementMenuButton,
+  getFullRoleTitle,
+  getManagementStatusLabel,
   ModeToggleSwitch,
-  UserAvatarDetailsButton,
 } from './WorkspaceHeaderMenus';
 
 const DEMO_EMOJI_PRESETS = [
@@ -173,6 +182,9 @@ export function DemoWorkspace({
   const [manualText, setManualText] = useState('');
   const [habitVersion, setHabitVersion] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [composerMenuOpen, setComposerMenuOpen] = useState(false);
+  const [showEmptySuggestions, setShowEmptySuggestions] = useState(false);
   const [clearedBackup, setClearedBackup] = useState<{
     tokens: SymbolToken[];
     manualText: string;
@@ -209,11 +221,38 @@ export function DemoWorkspace({
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+  const composerMenuRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const lastSendAtRef = useRef<number>(0);
   const simReplyTimerRef = useRef<number | null>(null);
   const stateRef = useRef<DemoRoomState>(roomState);
   stateRef.current = roomState;
+
+  useEffect(() => {
+    if (!toolsMenuOpen && !composerMenuOpen) return undefined;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (toolsMenuOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(target)) {
+        setToolsMenuOpen(false);
+      }
+      if (composerMenuOpen && composerMenuRef.current && !composerMenuRef.current.contains(target)) {
+        setComposerMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setToolsMenuOpen(false);
+        setComposerMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [toolsMenuOpen, composerMenuOpen]);
 
   const { settings: a11ySettings } = useAccessibilitySettings();
   const isStudent = role === 'student';
@@ -564,6 +603,7 @@ export function DemoWorkspace({
   );
 
   const composerWords = useMemo(() => composerTokens.map((t) => t.word), [composerTokens]);
+  const hasDraftContent = composerTokens.length > 0 || manualText.trim().length > 0;
   const isPrefixTyping = isManualTextPrefix(manualText);
   const extraDictWords = useMemo(() => mergedCustomSymbols.map((s) => s.word), [mergedCustomSymbols]);
 
@@ -1024,10 +1064,10 @@ export function DemoWorkspace({
       dir="rtl"
       className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]"
     >
-      {/* Grouped Calm Header */}
+      {/* Clean Single-Row Top Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
-          {/* Group 1: Back + Brand */}
+        <div className="max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Start (Right in RTL): Back + Compact Brand */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -1042,23 +1082,18 @@ export function DemoWorkspace({
             <img
               src="./logo.png"
               alt="לוגו חברימ.ות"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
+              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
             />
 
-            <div className="min-w-0 leading-tight">
-              <span className="brand-wordmark block text-base sm:text-lg font-bold text-slate-900 truncate whitespace-nowrap leading-none">
-                חברימ<span className="text-[#2571AD]">.</span>ות
-                <span className="font-sans text-xs sm:text-sm font-semibold text-slate-500">
-                  {' · '}{effectiveNiqqud ? 'הַדְגָּמָה' : 'הדגמה'}
-                </span>
+            <span className="brand-wordmark text-base sm:text-lg font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+              חברימ<span className="text-[#2571AD]">.</span>ות
+              <span className="hidden md:inline font-sans text-xs font-semibold text-slate-500">
+                {' · '}{effectiveNiqqud ? 'הַדְגָּמָה' : 'הדגמה'}
               </span>
-              <p className="text-[11px] font-medium text-slate-500 truncate hidden xl:block mt-0.5">
-                {effectiveNiqqud ? 'מְאַמֵּן תִּקְשׁוֹרֶת חֲלִיפִית' : 'מאמן תקשורת חליפית'} · מקומי ללא חיבור לענן
-              </p>
-            </div>
+            </span>
           </div>
 
-          {/* Group 2: Prominent Practice <-> Chat Switcher */}
+          {/* Center: Prominent Practice <-> Chat Switcher */}
           <ModeToggleSwitch
             activeMode="chat"
             useNiqqud={effectiveNiqqud}
@@ -1068,7 +1103,7 @@ export function DemoWorkspace({
             }}
           />
 
-          {/* Group 3 & 4: Session Switchers + Utilities Group + Management & User Avatar */}
+          {/* End (Left in RTL): Role Toggle + Speech + Regulation Popover + Tools Popover + Safe Exit */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Role Toggle (Student / Teacher) */}
             <div
@@ -1100,127 +1135,253 @@ export function DemoWorkspace({
               </button>
             </div>
 
-            {/* Utilities Group */}
-            <div
-              role="group"
-              aria-label="כלי עזר ונגישות"
-              className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-slate-50 border border-slate-200/90 shrink-0"
+            <button
+              type="button"
+              aria-pressed={speechEnabled}
+              aria-label={
+                speechEnabled ? 'הקראה פעילה — לחץ לכיבוי' : 'כבוי — לחץ להפעלת הקראה'
+              }
+              title={speechEnabled ? 'הקראה פעילה (לחץ לכיבוי)' : 'כבוי (לחץ להפעלה)'}
+              onClick={() => {
+                const next = toggleSpeech();
+                showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
+              }}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                speechEnabled
+                  ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#dff2e7]'
+                  : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+              }`}
             >
+              {speechEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="hidden sm:inline">
+                {speechEnabled
+                  ? effectiveNiqqud
+                    ? 'הַקְרָאָה'
+                    : 'הקראה'
+                  : effectiveNiqqud
+                    ? 'כָּבוּי'
+                    : 'כבוי'}
+              </span>
+            </button>
+
+            <RegulationBreakBar
+              useNiqqud={effectiveNiqqud}
+              onTriggerUrgent={(spokenText, displayWord, emoji) => {
+                if (isStudent && roomState.chatPaused) {
+                  speak(spokenText, true);
+                  showToast(spokenText);
+                  return;
+                }
+                sendMessage(spokenText, [{ word: displayWord, emoji }]);
+              }}
+              onOpenSchedule={() => setScheduleOpen(true)}
+            />
+
+            {/* Consolidated Tools, Management & User Popover */}
+            <div ref={toolsMenuRef} className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => setA11yOpen(true)}
-                aria-label="הגדרות נגישות, ניקוד ותצוגה"
-                title="נגישות, ניקוד והקראה"
-                className={`inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap ${
-                  isFocusMode || a11ySettings.highContrast || a11ySettings.largeText
-                    ? 'bg-[#F0F7FC] text-[#173D5C]'
-                    : 'text-slate-700 hover:bg-white'
+                aria-haspopup="menu"
+                aria-expanded={toolsMenuOpen}
+                aria-label="כלים, נגישות, ניהול ופרטי הדגמה"
+                onClick={() => setToolsMenuOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  toolsMenuOpen
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#2571AD]" />
-                <span className="hidden xl:inline">נגישות</span>
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+                <span>{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                    toolsMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
-              {!isFocusMode && (
+              {toolsMenuOpen && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleOpen(true)}
-                    aria-label="סדר יום ויזואלי"
-                    title="סדר יום (תחילה ← אחר כך)"
-                    className="hidden sm:inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-slate-700 hover:bg-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                  <div
+                    aria-hidden="true"
+                    onClick={() => setToolsMenuOpen(false)}
+                    className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-[2px]"
+                  />
+                  <div
+                    role="menu"
+                    aria-label="תפריט כלים, ניהול והדגמה"
+                    className="absolute left-0 mt-2 w-72 max-w-[92vw] rounded-2xl bg-white border border-slate-200 shadow-2xl p-2 z-50 text-right space-y-1 max-h-[82vh] overflow-y-auto workspace-scroll"
                   >
-                    <CalendarClock className="w-3.5 h-3.5 text-[#2571AD]" />
-                    <span className="hidden xl:inline">סדר יום</span>
-                  </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setA11yOpen(true);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer text-right"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <SlidersHorizontal className="w-4 h-4 text-[#2571AD] shrink-0" />
+                        <span>{effectiveNiqqud ? 'נְגִישׁוּת וְנִקּוּד' : 'נגישות וניקוד'}</span>
+                      </span>
+                      {(isFocusMode || a11ySettings.highContrast || a11ySettings.largeText) && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#F0F7FC] text-[#173D5C]">
+                          פעיל
+                        </span>
+                      )}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => openHelp('demo-mode')}
-                    aria-label="מדריך הדגמה"
-                    title="מדריך הדגמה"
-                    className="inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-slate-700 hover:bg-white hover:text-blue-700 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                    <span className="hidden xl:inline">מדריך</span>
-                  </button>
+                    {!isFocusMode && (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setToolsMenuOpen(false);
+                            setScheduleOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer text-right"
+                        >
+                          <CalendarClock className="w-4 h-4 text-[#2571AD] shrink-0" />
+                          <span>{effectiveNiqqud ? 'סֵדֶר יוֹם' : 'סדר יום'}</span>
+                        </button>
+
+                        <a
+                          href={otherTabUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setToolsMenuOpen(false)}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#18442D] hover:bg-[#EFF8F3] transition-colors text-right"
+                        >
+                          <ExternalLink className="w-4 h-4 text-[#2B8255] shrink-0" />
+                          <span>פתח חלון שני ({otherRole === 'teacher' ? 'מורה' : 'תלמיד'})</span>
+                        </a>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setToolsMenuOpen(false);
+                            openHelp('demo-mode');
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 hover:bg-blue-50 hover:text-blue-800 transition-colors cursor-pointer text-right"
+                        >
+                          <BookOpen className="w-4 h-4 text-blue-600 shrink-0" />
+                          <span>מדריך הדגמה</span>
+                        </button>
+                      </>
+                    )}
+
+                    <div className="my-1 border-t border-slate-100" />
+                    <div className="px-3 pt-1 pb-0.5 flex items-center justify-between text-[11px] text-slate-500">
+                      <span className="inline-flex items-center gap-1 font-bold">
+                        <Shield className="w-3.5 h-3.5 text-slate-500" />
+                        <span>
+                          ניהול · {getManagementStatusLabel(demoEffectiveRole, effectiveNiqqud)}
+                        </span>
+                      </span>
+                      <span className="font-semibold text-slate-700">
+                        {getFullRoleTitle(demoEffectiveRole, effectiveNiqqud)}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        openDrawer('host');
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer text-right"
+                    >
+                      <Shield className="w-4 h-4 text-slate-700 shrink-0" />
+                      <span>לוח ניהול ובקרה</span>
+                    </button>
+
+                    {!isFocusMode && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setToolsMenuOpen(false);
+                          setRepoOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#3B266B] hover:bg-[#F5F1FC] transition-colors cursor-pointer text-right"
+                      >
+                        <FolderKanban className="w-4 h-4 text-[#6847B0] shrink-0" />
+                        <span>איזור המאגר</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        void handleCopyInviteLink();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-right"
+                    >
+                      <Link2 className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span>{effectiveNiqqud ? 'הַעְתֵּק קִשּׁוּר' : 'העתק קישור'}</span>
+                    </button>
+
+                    {!isFocusMode && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setToolsMenuOpen(false);
+                          setAboutOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-right"
+                      >
+                        <HeartHandshake className="w-4 h-4 text-[#2B8255] shrink-0" />
+                        <span>{effectiveNiqqud ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}</span>
+                      </button>
+                    )}
+
+                    <div className="mt-1 pt-2 border-t border-slate-100 px-2 pb-1 space-y-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-8 h-8 rounded-xl bg-[#F0F7FC] border border-[#C5DFEF] text-[#2571AD] flex items-center justify-center shrink-0">
+                          <User className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-900 truncate">
+                            {myDisplayName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            חדר {roomCode} ·{' '}
+                            {hasLiveRemotePeer ? 'מסונכרן עם לשונית שנייה' : 'ללא ענן · הדגמה מקומית'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {onSignIn && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setToolsMenuOpen(false);
+                            stopSpeech();
+                            onSignIn();
+                          }}
+                          className="w-full inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <LogIn className="w-3.5 h-3.5" />
+                          <span>כניסה לחשבון ארגוני</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </>
               )}
-
-              <button
-                type="button"
-                aria-pressed={speechEnabled}
-                aria-label={
-                  speechEnabled ? 'הקראה פעילה — לחץ לכיבוי' : 'כבוי — לחץ להפעלת הקראה'
-                }
-                title={speechEnabled ? 'הקראה פעילה (לחץ לכיבוי)' : 'כבוי (לחץ להפעלה)'}
-                onClick={() => {
-                  const next = toggleSpeech();
-                  showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
-                }}
-                className={`inline-flex items-center gap-1 min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  speechEnabled
-                    ? 'bg-[#EFF8F3] text-[#18442D] hover:bg-[#dff2e7]'
-                    : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
-                }`}
-              >
-                {speechEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="hidden lg:inline">
-                  {speechEnabled
-                    ? effectiveNiqqud
-                      ? 'הַקְרָאָה'
-                      : 'הקראה'
-                    : effectiveNiqqud
-                      ? 'כָּבוּי'
-                      : 'כבוי'}
-                </span>
-              </button>
             </div>
-
-            {/* Open synced second tab */}
-            <a
-              href={otherTabUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`פתח לשונית שנייה בתפקיד ${otherRole === 'teacher' ? 'מורה' : 'תלמיד'}`}
-              className="hidden sm:inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-[#2B8255] shrink-0" />
-              <span className="hidden lg:inline">חלון שני</span>
-            </a>
-
-            <ManagementMenuButton
-              role={demoEffectiveRole}
-              useNiqqud={effectiveNiqqud}
-              onOpenAdmin={() => openDrawer('host')}
-              onOpenRepository={!isFocusMode ? () => setRepoOpen(true) : undefined}
-              onCopyInviteLink={() => void handleCopyInviteLink()}
-              onOpenAbout={!isFocusMode ? () => setAboutOpen(true) : undefined}
-            />
-
-            <UserAvatarDetailsButton
-              displayName={myDisplayName}
-              role={demoEffectiveRole}
-              stationLabel={`חדר הדגמה ${roomCode}`}
-              uid={tabIdRef.current}
-              assignedDomains={localRepo.state.activeSimulatedDomains}
-              connectionSummary={
-                hasLiveRemotePeer ? 'מסונכרן עם לשונית שנייה' : 'ללא ענן · הדגמה מקומית'
-              }
-              useNiqqud={effectiveNiqqud}
-              onSignIn={
-                onSignIn
-                  ? () => {
-                      stopSpeech();
-                      onSignIn();
-                    }
-                  : undefined
-              }
-            />
 
             <SafeExitButton
               isStudent={isStudent}
@@ -1233,23 +1394,8 @@ export function DemoWorkspace({
         </div>
       </header>
 
-      <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 pt-3 sm:pt-4">
-        <RegulationBreakBar
-          useNiqqud={effectiveNiqqud}
-          onTriggerUrgent={(spokenText, displayWord, emoji) => {
-            if (isStudent && roomState.chatPaused) {
-              speak(spokenText, true);
-              showToast(spokenText);
-              return;
-            }
-            sendMessage(spokenText, [{ word: displayWord, emoji }]);
-          }}
-          onOpenSchedule={() => setScheduleOpen(true)}
-        />
-      </div>
-
       {/* Main Split Workspace — Full-Height 30-35% Right Chat / 65-70% Left Composer + Symbol Board */}
-      <main className="flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 flex flex-col lg:flex-row gap-3 sm:gap-4 items-stretch lg:min-h-[calc(100vh-148px)]">
+      <main className="flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 flex flex-col lg:flex-row gap-3 sm:gap-4 items-stretch lg:min-h-[calc(100vh-116px)]">
         {/* Right Narrow Chat Panel (30-35%) */}
         <section
           className="w-full lg:w-[32%] lg:min-w-[300px] lg:max-w-[420px] bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden shrink-0"
@@ -1568,6 +1714,7 @@ export function DemoWorkspace({
             canManageHost={!isStudent}
             canRaiseHand
             hideExitButton
+            hideSpeechToggle
             speechEnabled={speechEnabled}
             myHandRaised={myHandRaised}
             raisedHandsCount={raisedHandsCount}
@@ -1617,79 +1764,66 @@ export function DemoWorkspace({
             </div>
           )}
 
-          {/* Unified Hybrid Composer Form */}
+          {/* Single-Row Sentence Composer + Conditional Suggestions */}
           <form
             onSubmit={handleSubmit}
-            className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-3 sm:p-4 space-y-2.5 shrink-0"
+            className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-2.5 sm:p-3 space-y-2 shrink-0"
           >
-            <ComposerSentenceTray
-              tokens={composerTokens}
-              useNiqqud={effectiveNiqqud}
-              niqqudLookup={niqqudLookup}
-              disabled={isStudent && roomState.chatPaused}
-              emptyPlaceholder={
-                effectiveNiqqud
-                  ? 'בָּחֲרוּ סְמָלִים מֵהַלּוּחַ אוֹ הַקְלִידוּ מִלָּה...'
-                  : 'בחרו סמלים מהלוח או הקלידו כאן באותה שורה...'
-              }
-              onReorder={(from, to) =>
-                setComposerTokens((prev) => reorderComposerTokens(prev, from, to))
-              }
-              onRemove={(idx) =>
-                setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
-              }
-              onSpeakToken={(word) => speak(word, true)}
-              inlineInput={{
-                id: 'demo-manual-input',
-                inputRef: manualInputRef,
-                value: syncedTextInputValue,
-                disabled: isStudent && roomState.chatPaused,
-                maxLength: LIMITS.MESSAGE_TEXT_MAX,
-                placeholder:
-                  isStudent && roomState.chatPaused
-                    ? 'המורה הקפיא את הכתיבה לרגע...'
-                    : effectiveNiqqud
-                      ? 'אוֹ הַקְלִידוּ מִלָּה...'
-                      : 'הקלידו מילה חופשית...',
-                ariaLabel: 'שורת המשפט והקלדה חופשית',
-                onChange: handleSyncedInputChange,
-                onKeyDown: handleManualKeyDown,
-              }}
-            />
-
-            <SentenceSuggestionBar
-              suggestions={sentenceSuggestions}
-              useNiqqud={effectiveNiqqud}
-              isPrefixMode={isPrefixTyping}
-              canResetHabits={canResetHabits}
-              speakOnFocus={a11ySettings.speakSuggestionOnFocus}
-              onPreviewSpeak={(word) => speak(word, true)}
-              onSelect={handleSelectSuggestion}
-              onOpenHelp={openHelp}
-              onResetHabits={() => {
-                clearLearnedHabits(DEMO_HABIT_UID);
-                setHabitVersion((v) => v + 1);
-                showToast('למידת ההרגלים המקומית אופסה');
-              }}
-            />
-
-            {/* Motor-Safe Action Row (CHG-004/005): Clear All far right with Undo · Delete · Speak · Send */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (composerTokens.length === 0 && !manualText) return;
-                    setClearedBackup({ tokens: composerTokens, manualText });
-                    setComposerTokens([]);
-                    setManualText('');
+            <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
+              <div className="flex-1 min-w-[220px]">
+                <ComposerSentenceTray
+                  compact
+                  tokens={composerTokens}
+                  useNiqqud={effectiveNiqqud}
+                  niqqudLookup={niqqudLookup}
+                  disabled={isStudent && roomState.chatPaused}
+                  emptyPlaceholder={
+                    effectiveNiqqud
+                      ? 'בָּחֲרוּ סְמָלִים אוֹ הַקְלִידוּ מִלָּה...'
+                      : 'בחרו סמלים או הקלידו מילה חופשית...'
+                  }
+                  onReorder={(from, to) =>
+                    setComposerTokens((prev) => reorderComposerTokens(prev, from, to))
+                  }
+                  onRemove={(idx) =>
+                    setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                  onSpeakToken={(word) => speak(word, true)}
+                  inlineInput={{
+                    id: 'demo-manual-input',
+                    inputRef: manualInputRef,
+                    value: syncedTextInputValue,
+                    disabled: isStudent && roomState.chatPaused,
+                    maxLength: LIMITS.MESSAGE_TEXT_MAX,
+                    placeholder:
+                      isStudent && roomState.chatPaused
+                        ? 'המורה הקפיא את הכתיבה לרגע...'
+                        : effectiveNiqqud
+                          ? 'הַקְלִידוּ מִלָּה חָפְשִׁית...'
+                          : 'הקלידו מילה חופשית...',
+                    ariaLabel: 'שורת המשפט והקלדה חופשית',
+                    onChange: handleSyncedInputChange,
+                    onKeyDown: handleManualKeyDown,
                   }}
-                  disabled={composerTokens.length === 0 && !manualText}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-slate-50 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 disabled:opacity-40 text-slate-600 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <Trash2 className="w-4 h-4 shrink-0" />
-                  <span>{effectiveNiqqud ? 'נַקֵּה הַכֹּל' : 'נקה הכל'}</span>
-                </button>
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!hasDraftContent && !(isStudent && roomState.chatPaused) && (
+                  <button
+                    type="button"
+                    aria-pressed={showEmptySuggestions}
+                    onClick={() => setShowEmptySuggestions((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      showEmptySuggestions
+                        ? 'bg-[#F0F7FC] border-[#A8CBE2] text-[#173D5C]'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>{effectiveNiqqud ? 'הַצָּעוֹת' : 'הצעות'}</span>
+                  </button>
+                )}
 
                 {clearedBackup && (
                   <button
@@ -1699,48 +1833,113 @@ export function DemoWorkspace({
                       setManualText(clearedBackup.manualText);
                       setClearedBackup(null);
                     }}
-                    className="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
                   >
                     <Undo2 className="w-3.5 h-3.5" />
-                    <span>{effectiveNiqqud ? 'בַּטֵּל מְחִיקָה' : 'בטל'}</span>
+                    <span>{effectiveNiqqud ? 'בַּטֵּל' : 'בטל'}</span>
                   </button>
                 )}
-              </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
                 <button
-                  type="button"
-                  onClick={handleUndoLast}
-                  disabled={composerTokens.length === 0 && !manualText.trim()}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 font-semibold text-xs border border-slate-200 cursor-pointer transition-colors whitespace-nowrap"
+                  type="submit"
+                  disabled={(isStudent && roomState.chatPaused) || !hasDraftContent}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-sm cursor-pointer transition-colors whitespace-nowrap shadow-xs"
                 >
-                  <Delete className="w-4 h-4 -scale-x-100 shrink-0 text-slate-600" />
-                  <span>{effectiveNiqqud ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}</span>
+                  <Send className="w-4 h-4 -scale-x-100 shrink-0" />
+                  <span>{effectiveNiqqud ? 'שְׁלַח' : 'שלח'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSpeakDraft}
-                  disabled={composerTokens.length === 0 && !manualText.trim()}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] disabled:opacity-40 text-[#18442D] font-bold text-xs sm:text-sm border border-[#C5E4D3] cursor-pointer transition-colors whitespace-nowrap"
+                  disabled={!hasDraftContent}
+                  aria-label="הקרא משפט"
+                  title={effectiveNiqqud ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}
+                  className="w-[44px] h-[44px] rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] disabled:opacity-40 text-[#18442D] border border-[#C5E4D3] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                 >
-                  <Volume2 className="w-4 h-4 shrink-0" />
-                  <span>{effectiveNiqqud ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}</span>
+                  <Volume2 className="w-4 h-4" />
                 </button>
 
                 <button
-                  type="submit"
-                  disabled={
-                    (isStudent && roomState.chatPaused) ||
-                    (composerTokens.length === 0 && !manualText.trim())
-                  }
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-sm cursor-pointer transition-colors whitespace-nowrap shadow-xs"
+                  type="button"
+                  onClick={handleUndoLast}
+                  disabled={!hasDraftContent}
+                  aria-label="מחק אחרון"
+                  title={effectiveNiqqud ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}
+                  className="w-[44px] h-[44px] rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200 flex items-center justify-center cursor-pointer transition-colors shrink-0"
                 >
-                  <Send className="w-4 h-4 -scale-x-100 shrink-0" />
-                  <span>{effectiveNiqqud ? 'שְׁלַח' : 'שלח'}</span>
+                  <Delete className="w-4 h-4 -scale-x-100" />
                 </button>
+
+                <div ref={composerMenuRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={composerMenuOpen}
+                    aria-label="פעולות נוספות למשפט"
+                    title="נקה הכל"
+                    onClick={() => setComposerMenuOpen((prev) => !prev)}
+                    className={`w-[44px] h-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                      composerMenuOpen
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <MoreVertical className="w-4 h-4" />
+                  </button>
+
+                  {composerMenuOpen && (
+                    <>
+                      <div
+                        aria-hidden="true"
+                        onClick={() => setComposerMenuOpen(false)}
+                        className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-[2px]"
+                      />
+                      <div
+                        role="menu"
+                        aria-label="פעולות משפט נוספות"
+                        className="absolute left-0 mt-2 w-44 rounded-2xl bg-white border border-slate-200 shadow-2xl p-1.5 z-50 text-right"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={composerTokens.length === 0 && !manualText}
+                          onClick={() => {
+                            setComposerMenuOpen(false);
+                            if (composerTokens.length === 0 && !manualText) return;
+                            setClearedBackup({ tokens: composerTokens, manualText });
+                            setComposerTokens([]);
+                            setManualText('');
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40 cursor-pointer transition-colors text-right"
+                        >
+                          <Trash2 className="w-4 h-4 shrink-0" />
+                          <span>{effectiveNiqqud ? 'נַקֵּה הַכֹּל' : 'נקה הכל'}</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
+
+            {(hasDraftContent || showEmptySuggestions) && (
+              <SentenceSuggestionBar
+                suggestions={sentenceSuggestions}
+                useNiqqud={effectiveNiqqud}
+                isPrefixMode={isPrefixTyping}
+                canResetHabits={canResetHabits}
+                speakOnFocus={a11ySettings.speakSuggestionOnFocus}
+                onPreviewSpeak={(word) => speak(word, true)}
+                onSelect={handleSelectSuggestion}
+                onOpenHelp={openHelp}
+                onResetHabits={() => {
+                  clearLearnedHabits(DEMO_HABIT_UID);
+                  setHabitVersion((v) => v + 1);
+                  showToast('למידת ההרגלים המקומית אופסה');
+                }}
+              />
+            )}
           </form>
 
           {/* Full-Height Symbol Board with Fixed Right Vertical Categories & PIN Menu (CHG-007/009/017/020) */}

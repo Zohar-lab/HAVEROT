@@ -163,7 +163,7 @@ export function HelpGuideModal({
               <p className="text-xs text-slate-500 truncate mt-0.5">
                 {isStudentTab
                   ? 'הֶסְבֵּרִים קְצָרִים וּמְנֻקָּדִים עִם אֶפְשָׁרוּת הַקְרָאָה'
-                  : 'תיווך שיחה, קישור סמלים לטקסט, הנגשת כתיבה ובטיחות'}
+                  : 'תיווך שיחה, קישור סמלים וחיבור יחס/ו׳, כלי מורה ב-PIN ובטיחות'}
               </p>
             </div>
           </div>
@@ -257,8 +257,8 @@ export function HelpGuideModal({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={
                 isStudentTab
-                  ? 'חִפּוּשׂ בַּמַּדְרִיךְ (לְמָשָׁל: הֲרָמַת יָד, קוֹל, כְּתִיבָה, אִמּוּן)...'
-                  : 'חיפוש במדריך (למשל: מארח, הרמת יד, תיווך, הצפנה, משוב)...'
+                  ? 'חִפּוּשׂ בַּמַּדְרִיךְ (לְמָשָׁל: ו-, גְּרִירָה, הֲרָמַת יָד, קוֹל, כְּתִיבָה)...'
+                  : 'חיפוש במדריך (למשל: PIN, יחס, גרירה, למידה, מארח, הצפנה)...'
               }
               className="w-full pr-9 pl-3 py-2 text-base sm:text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15"
             />

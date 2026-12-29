@@ -205,7 +205,7 @@ const PROCLITIC_BASE_WORDS: string[] = [
   'נעליים',
 ];
 
-// Suggested noun & place pools for active Hebrew prefix clitics (ב-, ל-, מ-, כ-)
+// Suggested noun & place pools for active Hebrew prefix clitics (ב-, ל-, מ-, כ-, ו-)
 const PREPOSITION_CATEGORY_WORDS: Record<string, string[]> = {
   places: [
     'כיתה',
@@ -266,7 +266,7 @@ function getWordsForPendingPrefix(prefixLetter: string): string[] {
   const collected: string[] = [];
   if (cats && cats.length > 0) {
     for (const cat of cats) {
-      const words = PREPOSITION_CATEGORY_WORDS[cat];
+      const words = PREPOSITION_CATEGORY_WORDS[cat] || FAMILY_TO_WORDS.get(cat);
       if (words) collected.push(...words);
     }
   } else {
@@ -456,6 +456,24 @@ const BIGRAM_PHRASES: Record<string, string[]> = {
   איתך: ['לשחק', 'ביחד', 'שמח', 'בבקשה'],
   לי: ['עזרה', 'קצת', 'מאוד', 'שקט', 'מים'],
   בשבילי: ['בבקשה', 'תודה', 'עכשיו', 'מים'],
+  // Extended spatial, time & connectors
+  מעל: ['שולחן', 'כיסא', 'ראש', 'מחשב', 'דלת'],
+  מחוץ: ['כיתה', 'בית', 'חדר', 'אולם'],
+  מול: ['מורה', 'חבר', 'חברה', 'שולחן', 'מחשב'],
+  מסביב: ['שולחן', 'כיתה', 'חצר', 'קבוצה'],
+  בזמן: ['שיעור', 'הפסקה', 'אוכל', 'משחק'],
+  מאז: ['בוקר', 'הפסקה', 'שיעור', 'אתמול'],
+  כי: ['קשה לי', 'עייף', 'שמח', 'כועס', 'רוצה'],
+  בגלל: ['גשם', 'שיעור', 'הפסקה', 'רעש'],
+  אז: ['אפשר', 'רוצה', 'לשחק', 'ללכת', 'עכשיו'],
+  או: ['מים', 'מיץ', 'פרי', 'כריך', 'לשחק'],
+  אם: ['אפשר', 'רוצה', 'גשם', 'צריך'],
+  גם: ['אני', 'מים', 'חבר', 'רוצה', 'פרי'],
+  רק: ['רגע', 'קצת', 'מים', 'עוד'],
+  עדיין: ['לא', 'עייף', 'צריך', 'רוצה'],
+  במקום: ['לכתוב', 'לרוץ', 'לשחק', 'עכשיו'],
+  למרות: ['קשה לי', 'עייף', 'גשם', 'כואב לי'],
+  כדי: ['לעזור', 'לשחק', 'ללמוד', 'לנוח'],
 };
 
 // Layer 2: Modified Fitzgerald Key syntactic transition probabilities (family -> next families)

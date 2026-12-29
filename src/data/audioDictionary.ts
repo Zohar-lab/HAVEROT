@@ -7,7 +7,7 @@
 import { stripNiqqud } from './symbolNiqqud';
 
 export const STUDIO_VOICE_NAME = 'Kore';
-export const STUDIO_AUDIO_COUNT = 129;
+export const STUDIO_AUDIO_COUNT = 184;
 
 export const AUDIO_DICTIONARY: Record<string, string> = {
   "רגשות": './audio/he/w_001.mp3',
@@ -139,6 +139,61 @@ export const AUDIO_DICTIONARY: Record<string, string> = {
   "היה לי יום טוב מאוד": './audio/he/p_127.mp3',
   "מתי ההסעה מגיעה הביתה": './audio/he/p_128.mp3',
   "תודה ונתראה מחר": './audio/he/p_129.mp3',
+  "ו-": './audio/he/w_130.mp3',
+  "כי": './audio/he/w_131.mp3',
+  "בגלל": './audio/he/w_132.mp3',
+  "אז": './audio/he/w_133.mp3',
+  "או": './audio/he/w_134.mp3',
+  "אם": './audio/he/w_135.mp3',
+  "גם": './audio/he/w_136.mp3',
+  "רק": './audio/he/w_137.mp3',
+  "עדיין": './audio/he/w_138.mp3',
+  "במקום": './audio/he/w_139.mp3',
+  "למרות": './audio/he/w_140.mp3',
+  "כדי": './audio/he/w_141.mp3',
+  "מעל": './audio/he/w_142.mp3',
+  "מחוץ": './audio/he/w_143.mp3',
+  "מול": './audio/he/w_144.mp3',
+  "מסביב": './audio/he/w_145.mp3',
+  "בזמן": './audio/he/w_146.mp3',
+  "מאז": './audio/he/w_147.mp3',
+  "ב-": './audio/he/w_148.mp3',
+  "ל-": './audio/he/w_149.mp3',
+  "מ-": './audio/he/w_150.mp3',
+  "כ-": './audio/he/w_151.mp3',
+  "על": './audio/he/w_152.mp3',
+  "מתחת": './audio/he/w_153.mp3',
+  "בתוך": './audio/he/w_154.mp3',
+  "ליד": './audio/he/w_155.mp3',
+  "בין": './audio/he/w_156.mp3',
+  "מאחורי": './audio/he/w_157.mp3',
+  "אל": './audio/he/w_158.mp3',
+  "לפני": './audio/he/w_159.mp3',
+  "אחרי": './audio/he/w_160.mp3',
+  "עד": './audio/he/w_161.mp3',
+  "עם": './audio/he/w_162.mp3',
+  "בלי": './audio/he/w_163.mp3',
+  "של": './audio/he/w_164.mp3',
+  "בשביל": './audio/he/w_165.mp3',
+  "אצל": './audio/he/w_166.mp3',
+  "איתי": './audio/he/w_167.mp3',
+  "לי": './audio/he/w_168.mp3',
+  "בשבילי": './audio/he/w_169.mp3',
+  "יכול": './audio/he/w_170.mp3',
+  "מבין": './audio/he/w_171.mp3',
+  "שמחה": './audio/he/w_172.mp3',
+  "זמן": './audio/he/w_173.mp3',
+  "תפוח": './audio/he/w_174.mp3',
+  "בננה": './audio/he/w_175.mp3',
+  "הילד": './audio/he/w_176.mp3',
+  "בכיתה": './audio/he/w_177.mp3',
+  "לבית": './audio/he/w_178.mp3',
+  "מהבית": './audio/he/w_179.mp3',
+  "מהחצר": './audio/he/w_180.mp3',
+  "ובננה": './audio/he/w_181.mp3',
+  "והילד": './audio/he/w_182.mp3',
+  "בבית": './audio/he/w_183.mp3',
+  "בחצר": './audio/he/w_184.mp3',
 };
 
 const MAX_KEY_WORDS = Math.max(
@@ -146,11 +201,23 @@ const MAX_KEY_WORDS = Math.max(
   ...Object.keys(AUDIO_DICTIONARY).map((k) => k.split(/\s+/).length),
 );
 
+const LOOKUP_ALIASES: Record<string, string> = {
+  'ב': 'ב-',
+  'ל': 'ל-',
+  'מ': 'מ-',
+  'כ': 'כ-',
+  'ו': 'ו-',
+  'אתי': 'איתי',
+  'אתך': 'איתך',
+  'עדין': 'עדיין',
+};
+
 function normalizeLookup(raw: string): string {
-  return stripNiqqud(raw)
-    .replace(/[.,!?;:"׳״()\[\]{}]/g, ' ')
+  const cleaned = stripNiqqud(raw)
+    .replace(/[.,!?;:"׳״()\[\]{}…]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  return LOOKUP_ALIASES[cleaned] ?? cleaned;
 }
 
 /**
@@ -173,7 +240,7 @@ export function resolveAudioSequence(rawText: string): string[] | null {
 
   const cleaned = normalizeLookup(rawText);
   if (!cleaned) return null;
-  const words = cleaned.split(' ');
+  const words = cleaned.split(' ').map((w) => LOOKUP_ALIASES[w] ?? w);
   const clips: string[] = [];
   let i = 0;
 

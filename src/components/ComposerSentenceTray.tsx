@@ -21,6 +21,7 @@ interface ComposerSentenceTrayProps {
   useNiqqud: boolean;
   niqqudLookup?: ReadonlyMap<string, string>;
   disabled?: boolean;
+  compact?: boolean;
   emptyPlaceholder?: string;
   onReorder: (fromIndex: number, toIndex: number) => void;
   onRemove: (index: number) => void;
@@ -127,6 +128,7 @@ export function ComposerSentenceTray({
   useNiqqud,
   niqqudLookup,
   disabled = false,
+  compact = false,
   emptyPlaceholder,
   onReorder,
   onRemove,
@@ -274,7 +276,9 @@ export function ComposerSentenceTray({
             activeInputRef.current?.focus();
           }
         }}
-        className={`relative min-h-[60px] p-2 rounded-2xl bg-slate-50/90 border border-slate-300/90 flex flex-wrap items-center gap-1.5 transition-colors ${
+        className={`relative ${
+          compact ? 'min-h-[46px] p-1.5 rounded-xl' : 'min-h-[60px] p-2 rounded-2xl'
+        } bg-slate-50/90 border border-slate-300/90 flex flex-wrap items-center gap-1.5 transition-colors ${
           dragVisual ? 'border-blue-400 bg-blue-50/25' : 'focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/15'
         } ${inlineInput && !isInlineDisabled ? 'cursor-text' : ''}`}
       >
@@ -499,7 +503,7 @@ export function ComposerSentenceTray({
         </div>
       )}
 
-      {tokens.length > 1 && !disabled && (
+      {tokens.length > 1 && !disabled && !compact && (
         <p className="text-[11px] text-slate-400 px-1">
           {useNiqqud
             ? 'גִּרְרוּ סֵמֶל בְּחָפְשִׁיּוּת לְסִדּוּר רָצִיף שֶׁל סֵדֶר הַמִּלִּים בַּמִּשְׁפָּט'

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookTemplate,
+  ChevronDown,
   Clock,
   Eye,
   EyeOff,
@@ -11,6 +12,7 @@ import {
   Plus,
   School,
   Search,
+  SlidersHorizontal,
   Smile,
   Sparkles,
   Star,
@@ -182,10 +184,30 @@ export function SymbolBoard({
   const [activeFamilyId, setActiveFamilyId] = useState<string>(SYMBOL_FAMILIES[0].id);
   const [searchQuery, setSearchQuery] = useState('');
   const [maskEditMode, setMaskEditMode] = useState(false);
+  const [boardConfigOpen, setBoardConfigOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>(() => loadWordList(FAVORITES_STORAGE_KEY));
   const [recents, setRecents] = useState<string[]>(() => loadWordList(RECENTS_STORAGE_KEY));
   const gridRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const boardConfigRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!boardConfigOpen) return undefined;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (boardConfigRef.current && !boardConfigRef.current.contains(e.target as Node)) {
+        setBoardConfigOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBoardConfigOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [boardConfigOpen]);
 
   useEffect(() => {
     saveWordList(FAVORITES_STORAGE_KEY, favorites);
@@ -455,78 +477,152 @@ export function SymbolBoard({
               onOpenAddCustom={onOpenAddCustom}
             />
           ) : (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/* Visible size selector in training mode */}
-              <div
-                className="inline-flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/70 min-h-[38px]"
-                role="group"
-                aria-label="גודל כפתורי סמלים"
-              >
-                {(
-                  [
-                    { id: 'sm', label: 'קטן' },
-                    { id: 'md', label: 'רגיל' },
-                    { id: 'lg', label: 'גדול' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => updateSettings({ symbolSize: opt.id })}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      settings.symbolSize === opt.id
-                        ? 'bg-white text-blue-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
+            <div ref={boardConfigRef} className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => setMaskEditMode((prev) => !prev)}
-                aria-pressed={maskEditMode}
-                title="הסתרת סמלים קבועה מבלי להזיז את מיקום יתר הכפתורים"
-                className={`inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                  maskEditMode
-                    ? 'bg-amber-100 border-amber-400 text-amber-950'
-                    : maskedSet.size > 0
-                      ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                aria-haspopup="dialog"
+                aria-expanded={boardConfigOpen}
+                onClick={() => setBoardConfigOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  boardConfigOpen || maskEditMode
+                    ? 'bg-blue-50 border-blue-300 text-blue-800 shadow-xs'
+                    : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                 }`}
               >
-                {maskEditMode ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#2571AD] shrink-0" />
                 <span>
-                  {maskEditMode
-                    ? 'סיום מיסוך'
-                    : maskedSet.size > 0
-                      ? `מיסוך (${maskedSet.size})`
-                      : 'מיסוך מרחבי'}
+                  {useNiqqud ? 'הַתְאָמַת לוּחַ' : 'התאמת לוח'}
+                  {maskedSet.size > 0 ? ` (${maskedSet.size})` : ''}
                 </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                    boardConfigOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
-              {onOpenTemplates && (
-                <button
-                  type="button"
-                  onClick={onOpenTemplates}
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#C5E4D3] bg-[#EFF8F3] hover:bg-[#dff2e7] text-[#18442D] text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <BookTemplate className="w-3.5 h-3.5 text-[#2B8255]" />
-                  <span>{useNiqqud ? 'תַּבְנִיּוֹת' : 'תבניות לשיעור'}</span>
-                </button>
-              )}
+              {boardConfigOpen && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    onClick={() => setBoardConfigOpen(false)}
+                    className="fixed inset-0 z-40 bg-slate-900/20 backdrop-blur-[2px]"
+                  />
+                  <div
+                    role="dialog"
+                    aria-label="התאמת לוח הסמלים"
+                    className="absolute left-0 mt-2 w-72 max-w-[92vw] rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-2xl p-3.5 space-y-3 z-50 text-right"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                      <span className="text-xs font-bold text-slate-900">
+                        {useNiqqud ? 'הַתְאָמַת לוּחַ הַסְּמָלִים' : 'התאמת לוח הסמלים'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setBoardConfigOpen(false)}
+                        aria-label="סגור"
+                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
 
-              {isStaff && onOpenAddCustom && (
-                <button
-                  type="button"
-                  onClick={onOpenAddCustom}
-                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-xl border border-[#DDD2F2] bg-[#F5F1FC] hover:bg-[#ebe3f9] text-[#3B266B] text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5 text-[#6847B0]" />
-                  <span>סמל אישי</span>
-                </button>
+                    {/* Size selector */}
+                    <div className="space-y-1.5">
+                      <span className="block text-[11px] font-semibold text-slate-500">
+                        {useNiqqud ? 'גֹּדֶל כַּפְתּוֹרֵי הַסְּמָלִים' : 'גודל כפתורי סמלים'}
+                      </span>
+                      <div
+                        className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70"
+                        role="group"
+                        aria-label="גודל כפתורי סמלים"
+                      >
+                        {(
+                          [
+                            { id: 'sm', label: 'קטן' },
+                            { id: 'md', label: 'רגיל' },
+                            { id: 'lg', label: 'גדול' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateSettings({ symbolSize: opt.id })}
+                            className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              settings.symbolSize === opt.id
+                                ? 'bg-white text-blue-700 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Spatial masking + lesson templates + custom symbol */}
+                    <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMaskEditMode((prev) => !prev);
+                          setBoardConfigOpen(false);
+                        }}
+                        aria-pressed={maskEditMode}
+                        className={`w-full inline-flex items-center justify-between gap-2 min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                          maskEditMode
+                            ? 'bg-amber-100 border-amber-400 text-amber-950'
+                            : maskedSet.size > 0
+                              ? 'bg-amber-50 border-amber-200 text-amber-900 hover:bg-amber-100'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {maskEditMode ? (
+                            <Eye className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <EyeOff className="w-4 h-4 shrink-0" />
+                          )}
+                          <span>
+                            {maskEditMode
+                              ? 'סיום מצב מיסוך מרחבי'
+                              : maskedSet.size > 0
+                                ? `מיסוך מרחבי (${maskedSet.size} מוסתרים)`
+                                : 'מיסוך מרחבי קבוע'}
+                          </span>
+                        </span>
+                      </button>
+
+                      {onOpenTemplates && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBoardConfigOpen(false);
+                            onOpenTemplates();
+                          }}
+                          className="w-full inline-flex items-center gap-2 min-h-[42px] px-3 py-2 rounded-xl border border-[#C5E4D3] bg-[#EFF8F3] hover:bg-[#dff2e7] text-[#18442D] text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          <BookTemplate className="w-4 h-4 text-[#2B8255] shrink-0" />
+                          <span>{useNiqqud ? 'תַּבְנִיּוֹת וְתַסְרִיטִים לְשִׁעוּר' : 'תבניות לשיעור ותסריטים'}</span>
+                        </button>
+                      )}
+
+                      {isStaff && onOpenAddCustom && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBoardConfigOpen(false);
+                            onOpenAddCustom();
+                          }}
+                          className="w-full inline-flex items-center gap-2 min-h-[42px] px-3 py-2 rounded-xl border border-[#DDD2F2] bg-[#F5F1FC] hover:bg-[#ebe3f9] text-[#3B266B] text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-4 h-4 text-[#6847B0] shrink-0" />
+                          <span>הוסף סמל אישי</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -559,119 +655,102 @@ export function SymbolBoard({
         </div>
       )}
 
-      {/* Core quick words row + fixed-height deduplicated Favorites/Recents row (CHG-008 & CHG-020) */}
-      <div className="space-y-1.5 pb-2.5 border-b border-slate-100 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 ml-1 shrink-0">
-            <span>{useNiqqud ? 'מִלּוֹת לִבָּה:' : 'מילות ליבה:'}</span>
-            {onOpenHelp && (
-              <InfoHelpButton
-                topicId="core-words"
-                onOpenHelp={onOpenHelp}
-                label="הסבר על מילות הליבה"
-              />
-            )}
-          </span>
-          {CORE_QUICK_WORDS.map((item) => {
-            const style = resolveChipStyle(item.word);
-            const displayWord = getDisplayWord(item.word, useNiqqud);
-            const quickId = `quick:${item.word}`;
-            const handlers = inputController.getPointerHandlers(quickId);
-            const isHolding = inputController.holdingId === quickId;
-            const isPreview = inputController.previewId === quickId;
-            return (
+      {/* Single unified horizontally-scrollable strip: Core quick words + deduplicated Favorites & Recents */}
+      <div
+        className="flex items-center gap-1.5 pb-2.5 border-b border-slate-100 overflow-x-auto workspace-scroll shrink-0"
+        aria-label="מילות ליבה, מועדפים ואחרונים"
+      >
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 ml-0.5 shrink-0 whitespace-nowrap">
+          <span>{useNiqqud ? 'מִלּוֹת לִבָּה:' : 'ליבה:'}</span>
+          {onOpenHelp && (
+            <InfoHelpButton
+              topicId="core-words"
+              onOpenHelp={onOpenHelp}
+              label="הסבר על מילות הליבה"
+            />
+          )}
+        </span>
+
+        {CORE_QUICK_WORDS.map((item) => {
+          const style = resolveChipStyle(item.word);
+          const displayWord = getDisplayWord(item.word, useNiqqud);
+          const quickId = `quick:${item.word}`;
+          const handlers = inputController.getPointerHandlers(quickId);
+          const isHolding = inputController.holdingId === quickId;
+          const isPreview = inputController.previewId === quickId;
+          return (
+            <button
+              key={item.word}
+              type="button"
+              disabled={disabled}
+              onPointerDown={handlers.onPointerDown}
+              onPointerEnter={handlers.onPointerEnter}
+              onPointerLeave={handlers.onPointerLeave}
+              onPointerUp={handlers.onPointerUp}
+              onPointerCancel={handlers.onPointerCancel}
+              onClick={handlers.onClick}
+              onKeyDown={handlers.onKeyDown}
+              className={`relative overflow-hidden inline-flex items-center justify-center gap-1.5 min-w-[54px] min-h-[40px] px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${style.chipClass} ${
+                isPreview ? 'ring-2 ring-blue-600' : ''
+              }`}
+            >
+              {isHolding && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 right-0 bg-blue-500/20 pointer-events-none"
+                  style={{ width: `${Math.round(inputController.holdProgress * 100)}%` }}
+                />
+              )}
+              <span className={style.iconTintClass} aria-hidden="true">
+                <AacPictogram iconId={item.iconId} className="w-4 h-4" />
+              </span>
+              <span>{displayWord}</span>
+            </button>
+          );
+        })}
+
+        {(favoriteEntries.length > 0 || recentEntries.length > 0) && (
+          <>
+            <span className="w-px h-6 bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
+            {favoriteEntries.map((entry) => (
               <button
-                key={item.word}
+                key={`fav:${entry.key}`}
                 type="button"
                 disabled={disabled}
-                onPointerDown={handlers.onPointerDown}
-                onPointerEnter={handlers.onPointerEnter}
-                onPointerLeave={handlers.onPointerLeave}
-                onPointerUp={handlers.onPointerUp}
-                onPointerCancel={handlers.onPointerCancel}
-                onClick={handlers.onClick}
-                onKeyDown={handlers.onKeyDown}
-                className={`relative overflow-hidden inline-flex items-center justify-center gap-1.5 min-w-[54px] min-h-[42px] px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer disabled:opacity-50 whitespace-nowrap ${style.chipClass} ${
-                  isPreview ? 'ring-2 ring-blue-600' : ''
-                }`}
+                onClick={() => handlePickSymbol(entry.word, entry.emoji)}
+                title={useNiqqud ? 'מוּעֳדָף' : 'מועדף'}
+                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1 rounded-xl border border-amber-200 bg-amber-50/90 hover:bg-amber-100 text-amber-950 text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors shrink-0 whitespace-nowrap"
               >
-                {isHolding && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-0 right-0 bg-blue-500/20 pointer-events-none"
-                    style={{ width: `${Math.round(inputController.holdProgress * 100)}%` }}
-                  />
+                <Star className="w-3 h-3 fill-amber-400 text-amber-500 shrink-0" aria-hidden="true" />
+                {entry.iconId ? (
+                  <AacPictogram iconId={entry.iconId} className="w-3.5 h-3.5" />
+                ) : (
+                  <span aria-hidden="true">{entry.emoji}</span>
                 )}
-                <span className={style.iconTintClass} aria-hidden="true">
-                  <AacPictogram iconId={item.iconId} className="w-4 h-4" />
-                </span>
-                <span>{displayWord}</span>
+                <span>{entry.displayWord}</span>
               </button>
-            );
-          })}
-        </div>
+            ))}
 
-        {/* Fixed-height strip so layout NEVER jumps vertically when recents/favorites change (CHG-008) */}
-        <div
-          className="h-[34px] flex items-center gap-1.5 overflow-x-auto workspace-scroll"
-          aria-label="מועדפים ואחרונים"
-        >
-          {favoriteEntries.length === 0 && recentEntries.length === 0 ? (
-            <span className="text-[11px] text-slate-400 whitespace-nowrap px-0.5">
-              {useNiqqud
-                ? 'סְמָלִים אַחֲרוֹנִים וּמוּעֳדָפִים יוֹפִיעוּ כָּאן לְלֹא תְּזוּזַת הַלּוּחַ'
-                : 'אחרונים ומועדפים יופיעו כאן בגובה קבוע ללא הזזת הלוח'}
-            </span>
-          ) : (
-            <>
-              {favoriteEntries.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 shrink-0">
-                  <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
-                  {useNiqqud ? 'מוּעֳדָפִים:' : 'מועדפים:'}
-                </span>
-              )}
-              {favoriteEntries.map((entry) => (
-                <button
-                  key={`fav:${entry.key}`}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handlePickSymbol(entry.word, entry.emoji)}
-                  className="inline-flex items-center gap-1 h-[28px] px-2 rounded-lg border border-amber-200 bg-amber-50/90 hover:bg-amber-100 text-amber-950 text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors shrink-0 whitespace-nowrap"
-                >
-                  {entry.iconId ? (
-                    <AacPictogram iconId={entry.iconId} className="w-3.5 h-3.5" />
-                  ) : (
-                    <span aria-hidden="true">{entry.emoji}</span>
-                  )}
-                  <span>{entry.displayWord}</span>
-                </button>
-              ))}
-
-              {recentEntries.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 mr-1 shrink-0">
-                  <Clock className="w-3 h-3" />
-                  {useNiqqud ? 'אַחֲרוֹנִים:' : 'אחרונים:'}
-                </span>
-              )}
-              {recentEntries.slice(0, 6).map((entry) => (
-                <button
-                  key={`rec:${entry.key}`}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handlePickSymbol(entry.word, entry.emoji)}
-                  className="inline-flex items-center gap-1 h-[28px] px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer disabled:opacity-50 transition-colors shrink-0 whitespace-nowrap"
-                >
-                  {entry.iconId ? (
-                    <AacPictogram iconId={entry.iconId} className="w-3.5 h-3.5" />
-                  ) : (
-                    <span aria-hidden="true">{entry.emoji}</span>
-                  )}
-                  <span>{entry.displayWord}</span>
-                </button>
-              ))}
-            </>
-          )}
-        </div>
+            {recentEntries.slice(0, 5).map((entry) => (
+              <button
+                key={`rec:${entry.key}`}
+                type="button"
+                disabled={disabled}
+                onClick={() => handlePickSymbol(entry.word, entry.emoji)}
+                title={useNiqqud ? 'אַחֲרוֹן' : 'אחרון'}
+                className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer disabled:opacity-50 transition-colors shrink-0 whitespace-nowrap"
+              >
+                <Clock className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
+                {entry.iconId ? (
+                  <AacPictogram iconId={entry.iconId} className="w-3.5 h-3.5" />
+                ) : (
+                  <span aria-hidden="true">{entry.emoji}</span>
+                )}
+                <span>{entry.displayWord}</span>
+              </button>
+            ))}
+          </>
+        )}
       </div>
 
       {/* Main Split: Fixed Vertical Category Column (Right side in RTL) + Dynamic Full-Height Symbol Grid */}
@@ -752,7 +831,7 @@ export function SymbolBoard({
         )}
 
         {/* Dynamic Full-Height Symbol Grid (CHG-009 & CHG-010) */}
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-y-auto workspace-scroll">
           {visibleEntries.length === 0 ? (
             <div className="flex-1 min-h-[200px] flex items-center justify-center text-center text-xs sm:text-sm text-slate-500 border border-dashed border-slate-200 rounded-2xl p-6">
               {isSearching

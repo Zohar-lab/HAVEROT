@@ -37,6 +37,7 @@ interface MeetingControlBarProps {
   onLeaveRoom: () => void;
   onEndAndWipeRoom: () => void;
   hideExitButton?: boolean;
+  hideSpeechToggle?: boolean;
 }
 
 export function MeetingControlBar({
@@ -58,6 +59,7 @@ export function MeetingControlBar({
   onLeaveRoom,
   onEndAndWipeRoom,
   hideExitButton = false,
+  hideSpeechToggle = false,
 }: MeetingControlBarProps) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
@@ -123,34 +125,36 @@ export function MeetingControlBar({
     >
       {/* Core Meeting Controls (wrap neatly inside lg:col-span-5 without clipping) */}
       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-        {/* Speech Mute/Unmute (like Meet mic button) */}
-        <button
-          type="button"
-          onClick={onToggleSpeech}
-          aria-pressed={!speechEnabled}
-          aria-label={speechEnabled ? 'השתק הקראה קולית' : 'הפעל הקראה קולית'}
-          title={speechEnabled ? 'השתק הקראה' : 'הפעל הקראה'}
-          className={`min-h-[38px] px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            speechEnabled
-              ? 'bg-slate-800 hover:bg-slate-700 text-white'
-              : 'bg-rose-600 hover:bg-rose-500 text-white'
-          }`}
-        >
-          {speechEnabled ? (
-            <Volume2 className="w-3.5 h-3.5 shrink-0" />
-          ) : (
-            <VolumeX className="w-3.5 h-3.5 shrink-0" />
-          )}
-          <span>
-            {speechEnabled
-              ? isStudent
-                ? 'קוֹל'
-                : 'קול'
-              : isStudent
-                ? 'מוּשְׁתָּק'
-                : 'מושתק'}
-          </span>
-        </button>
+        {/* Speech Mute/Unmute (hidden when controlled from compact header) */}
+        {!hideSpeechToggle && (
+          <button
+            type="button"
+            onClick={onToggleSpeech}
+            aria-pressed={!speechEnabled}
+            aria-label={speechEnabled ? 'השתק הקראה קולית' : 'הפעל הקראה קולית'}
+            title={speechEnabled ? 'השתק הקראה' : 'הפעל הקראה'}
+            className={`min-h-[38px] px-2.5 rounded-xl inline-flex items-center justify-center gap-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              speechEnabled
+                ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                : 'bg-rose-600 hover:bg-rose-500 text-white'
+            }`}
+          >
+            {speechEnabled ? (
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>
+              {speechEnabled
+                ? isStudent
+                  ? 'קוֹל'
+                  : 'קול'
+                : isStudent
+                  ? 'מוּשְׁתָּק'
+                  : 'מושתק'}
+            </span>
+          </button>
+        )}
 
         {/* Raise Hand — always visible in any open room */}
         {!isClosed && (
