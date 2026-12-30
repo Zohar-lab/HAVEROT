@@ -43,6 +43,7 @@ import {
   resolveUseNiqqud,
   useAccessibilitySettings,
 } from '../hooks/useAccessibilitySettings';
+import { useDeviceProfile } from '../hooks/useDeviceProfile';
 import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import {
   buildNiqqudLookup,
@@ -151,6 +152,7 @@ export function PracticeWorkspace({
   onSignOut,
 }: PracticeWorkspaceProps) {
   const { settings: a11ySettings } = useAccessibilitySettings();
+  const { isEssential } = useDeviceProfile();
   const effectiveNiqqud = resolveUseNiqqud(a11ySettings.niqqudMode, defaultNiqqud);
   const isFocusMode = a11ySettings.focusMode;
 
@@ -493,20 +495,26 @@ export function PracticeWorkspace({
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]"
+      className={`${
+        isEssential ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+      } bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]`}
     >
       {/* Zone 1: Clean Single-Row Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 pt-[env(safe-area-inset-top)] shrink-0">
+        <div
+          className={`max-w-[1680px] mx-auto flex items-center justify-between ${
+            isEssential ? 'px-2 h-12 gap-1.5' : 'px-3 sm:px-5 lg:px-6 h-14 gap-2 sm:gap-3'
+          }`}
+        >
           {/* Start (Right in RTL): Back + Compact Brand */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={onBack}
               aria-label={mode === 'member' ? 'חזרה לשיחות' : 'חזרה למסך הכניסה'}
-              className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
             >
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">
                 {effectiveNiqqud ? 'חֲזָרָה' : 'חזרה'}
               </span>
@@ -518,7 +526,7 @@ export function PracticeWorkspace({
               className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
             />
 
-            <span className="brand-wordmark text-base sm:text-lg font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+            <span className={`brand-wordmark font-bold text-slate-900 truncate whitespace-nowrap leading-none ${isEssential ? 'hidden sm:inline text-base' : 'text-base sm:text-lg'}`}>
               חברימ<span className="text-[#2571AD]">.</span>ות
               <span className="hidden md:inline font-sans text-xs font-semibold text-slate-500">
                 {' · '}{effectiveNiqqud ? 'אִמּוּן חָפְשִׁי' : 'אימון חופשי'}
@@ -534,7 +542,7 @@ export function PracticeWorkspace({
           />
 
           {/* End (Left in RTL): Speech toggle + Regulation Popover + Tools Popover */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               aria-pressed={speechEnabled}
@@ -546,7 +554,7 @@ export function PracticeWorkspace({
                 const next = toggleSpeech();
                 showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
               }}
-              className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 speechEnabled
                   ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#dff2e7]'
                   : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
@@ -590,16 +598,16 @@ export function PracticeWorkspace({
                 aria-expanded={toolsMenuOpen}
                 aria-label="כלים, נגישות, יומן וניהול"
                 onClick={() => setToolsMenuOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   toolsMenuOpen || sidePanelOpen
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200'
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
+                <span className="hidden sm:inline">{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                  className={`hidden sm:inline-block w-3.5 h-3.5 shrink-0 transition-transform ${
                     toolsMenuOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -791,7 +799,13 @@ export function PracticeWorkspace({
       </header>
 
       {/* Main Practice Grid — Full-Height Alignment & Optional Right Goals/History Panel */}
-      <main className="flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 flex flex-col lg:flex-row gap-3 sm:gap-4 items-stretch lg:min-h-[calc(100vh-116px)]">
+      <main
+        className={`flex-1 min-h-0 max-w-[1680px] w-full mx-auto flex flex-col lg:flex-row items-stretch ${
+          isEssential
+            ? 'px-2 py-1.5 gap-1.5 overflow-hidden'
+            : 'px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 gap-3 sm:gap-4 lg:min-h-[calc(100vh-116px)]'
+        }`}
+      >
         {/* Right Collapsible Panel (opened from Tools -> יעדים ויומן) */}
         {sidePanelOpen && (
           <aside
@@ -945,14 +959,16 @@ export function PracticeWorkspace({
         )}
 
         {/* Zone 2 & Zone 3: Single-Row Sentence Composer + Full-Height Symbol Board */}
-        <div className="flex-1 min-w-0 flex flex-col gap-2.5 sm:gap-3">
+        <div className={`flex-1 min-w-0 min-h-0 flex flex-col ${isEssential ? 'gap-1.5' : 'gap-2.5 sm:gap-3'}`}>
           {/* Zone 2: Single-Row Hybrid Sentence Composer + Conditional Suggestions */}
           <form
             onSubmit={handleSubmit}
-            className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-2.5 sm:p-3 space-y-2 shrink-0"
+            className={`bg-white border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] shrink-0 ${
+              isEssential ? 'rounded-xl p-1.5 space-y-1.5' : 'rounded-2xl p-2.5 sm:p-3 space-y-2'
+            }`}
           >
-            <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
-              <div className="flex-1 min-w-[220px]">
+            <div className={`flex items-center ${isEssential ? 'flex-nowrap gap-1' : 'flex-wrap md:flex-nowrap gap-2'}`}>
+              <div className={`flex-1 ${isEssential ? 'min-w-[100px]' : 'min-w-[220px]'}`}>
                 <ComposerSentenceTray
                   compact
                   tokens={composerTokens}
@@ -1021,10 +1037,22 @@ export function PracticeWorkspace({
                   type="button"
                   onClick={handleSpeakDraft}
                   disabled={!hasDraftContent}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-sm cursor-pointer transition-colors whitespace-nowrap shadow-xs"
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold cursor-pointer transition-colors whitespace-nowrap shadow-xs ${
+                    isEssential
+                      ? 'adaptive-tap-target min-h-[42px] px-2.5 text-xs'
+                      : 'min-h-[44px] px-4 text-sm'
+                  }`}
                 >
                   <Volume2 className="w-4 h-4 shrink-0" />
-                  <span>{effectiveNiqqud ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}</span>
+                  <span>
+                    {isEssential
+                      ? effectiveNiqqud
+                        ? 'הַקְרֵא'
+                        : 'הקרא'
+                      : effectiveNiqqud
+                        ? 'הַקְרֵא מִשְׁפָּט'
+                        : 'הקרא משפט'}
+                  </span>
                 </button>
 
                 <button
@@ -1141,16 +1169,18 @@ export function PracticeWorkspace({
         </div>
       </main>
 
-      <footer className="border-t border-slate-200/80 bg-white/80">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-          <LicenseBadges compact />
-          <span className="text-[11px] text-slate-400">
-            {mode === 'guest'
-              ? 'לשיחות משותפות בזמן אמת יש להתחבר לחשבון רשום בדפדפן'
-              : 'מצב תרגול אישי'}
-          </span>
-        </div>
-      </footer>
+      {!isEssential && (
+        <footer className="border-t border-slate-200/80 bg-white/80 shrink-0">
+          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <LicenseBadges compact />
+            <span className="text-[11px] text-slate-400">
+              {mode === 'guest'
+                ? 'לשיחות משותפות בזמן אמת יש להתחבר לחשבון רשום בדפדפן'
+                : 'מצב תרגול אישי'}
+            </span>
+          </div>
+        </footer>
+      )}
 
       {toast && (
         <div

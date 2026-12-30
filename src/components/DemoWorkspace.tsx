@@ -55,6 +55,7 @@ import {
   resolveUseNiqqud,
   useAccessibilitySettings,
 } from '../hooks/useAccessibilitySettings';
+import { useDeviceProfile } from '../hooks/useDeviceProfile';
 import { stopSpeech, useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import { detectTextSpam } from '../lib/antiFlood';
 import {
@@ -256,6 +257,8 @@ export function DemoWorkspace({
   }, [toolsMenuOpen, composerMenuOpen]);
 
   const { settings: a11ySettings } = useAccessibilitySettings();
+  const { isEssential, isDesktop } = useDeviceProfile();
+  const [mobilePane, setMobilePane] = useState<'board' | 'chat'>('board');
   const isStudent = role === 'student';
   const effectiveNiqqud = resolveUseNiqqud(a11ySettings.niqqudMode, isStudent);
   const isFocusMode = a11ySettings.focusMode;
@@ -1063,20 +1066,26 @@ export function DemoWorkspace({
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]"
+      className={`${
+        isEssential ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+      } bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]`}
     >
       {/* Clean Single-Row Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 pt-[env(safe-area-inset-top)] shrink-0">
+        <div
+          className={`max-w-[1680px] mx-auto flex items-center justify-between ${
+            isEssential ? 'px-2 h-12 gap-1.5' : 'px-3 sm:px-5 lg:px-6 h-14 gap-2 sm:gap-3'
+          }`}
+        >
           {/* Start (Right in RTL): Back + Compact Brand */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={handleLeave}
               aria-label="חזרה למסך הכניסה"
-              className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
             >
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">{effectiveNiqqud ? 'חֲזָרָה' : 'חזרה'}</span>
             </button>
 
@@ -1086,7 +1095,7 @@ export function DemoWorkspace({
               className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
             />
 
-            <span className="brand-wordmark text-base sm:text-lg font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+            <span className={`brand-wordmark font-bold text-slate-900 truncate whitespace-nowrap leading-none ${isEssential ? 'hidden sm:inline text-base' : 'text-base sm:text-lg'}`}>
               חברימ<span className="text-[#2571AD]">.</span>ות
               <span className="hidden md:inline font-sans text-xs font-semibold text-slate-500">
                 {' · '}{effectiveNiqqud ? 'הַדְגָּמָה' : 'הדגמה'}
@@ -1105,7 +1114,7 @@ export function DemoWorkspace({
           />
 
           {/* End (Left in RTL): Role Toggle + Speech + Regulation Popover + Tools Popover + Safe Exit */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* Role Toggle (Student / Teacher) */}
             <div
               role="group"
@@ -1147,7 +1156,7 @@ export function DemoWorkspace({
                 const next = toggleSpeech();
                 showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
               }}
-              className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 speechEnabled
                   ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#dff2e7]'
                   : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
@@ -1190,16 +1199,16 @@ export function DemoWorkspace({
                 aria-expanded={toolsMenuOpen}
                 aria-label="כלים, נגישות, ניהול ופרטי הדגמה"
                 onClick={() => setToolsMenuOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   toolsMenuOpen
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200'
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
+                <span className="hidden sm:inline">{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                  className={`hidden sm:inline-block w-3.5 h-3.5 shrink-0 transition-transform ${
                     toolsMenuOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -1395,11 +1404,64 @@ export function DemoWorkspace({
         </div>
       </header>
 
-      {/* Main Split Workspace — Full-Height 30-35% Right Chat / 65-70% Left Composer + Symbol Board */}
-      <main className="flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 flex flex-col lg:flex-row gap-3 sm:gap-4 items-stretch lg:min-h-[calc(100vh-116px)]">
+      {/* Main Split Workspace — Full-Height 30-35% Right Chat / 65-70% Left Composer + Symbol Board; Tabbed on compact/tablet prioritizing Board above fold */}
+      <main
+        className={`flex-1 min-h-0 max-w-[1680px] w-full mx-auto flex flex-col lg:flex-row items-stretch ${
+          isEssential
+            ? 'px-2 py-1.5 gap-1.5 overflow-hidden'
+            : 'px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 gap-3 sm:gap-4 lg:min-h-[calc(100vh-116px)]'
+        }`}
+      >
+        {/* Compact/Tablet Segmented Pane Switcher (default: board & composer immediately above fold) */}
+        {!isDesktop && (
+          <div
+            role="tablist"
+            aria-label="מעבר בין לוח סמלים לשיחה"
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/75 border border-slate-200 shrink-0"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'board'}
+              onClick={() => setMobilePane('board')}
+              className={`min-h-[36px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                mobilePane === 'board'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#2571AD]" />
+              <span>{effectiveNiqqud ? 'לוּחַ וְדִבּוּר' : 'לוח ודיבור'}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'chat'}
+              onClick={() => setMobilePane('chat')}
+              className={`min-h-[36px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                mobilePane === 'chat'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-[#2B8255]" />
+              <span>{effectiveNiqqud ? 'שִׂיחָה' : 'שיחה'}</span>
+              {roomState.messages.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold tabular-nums leading-none">
+                  {roomState.messages.length}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+
         {/* Right Narrow Chat Panel (30-35%) */}
         <section
-          className="w-full lg:w-[32%] lg:min-w-[300px] lg:max-w-[420px] bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden shrink-0"
+          className={`${
+            !isDesktop && mobilePane !== 'chat' ? 'hidden' : 'flex'
+          } w-full lg:w-[32%] lg:min-w-[300px] lg:max-w-[420px] ${
+            !isDesktop ? 'flex-1 min-h-0' : 'shrink-0'
+          } bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex-col overflow-hidden`}
           aria-label="חדר שיחה בהדגמה מקומית"
         >
           {/* Compact Room Bar */}
@@ -1751,7 +1813,11 @@ export function DemoWorkspace({
         </section>
 
         {/* Left Main Stage (65-70%): Unified Hybrid Composer ABOVE Symbol Board (CHG-001/002/006) */}
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
+        <div
+          className={`${
+            !isDesktop && mobilePane !== 'board' ? 'hidden' : 'flex'
+          } flex-1 min-w-0 min-h-0 flex-col ${isEssential ? 'gap-1.5' : 'gap-3'}`}
+        >
           {/* Safety / Moderation Inline Feedback */}
           {safetyNotice && (
             <div
@@ -1776,10 +1842,12 @@ export function DemoWorkspace({
           {/* Single-Row Sentence Composer + Conditional Suggestions */}
           <form
             onSubmit={handleSubmit}
-            className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-2.5 sm:p-3 space-y-2 shrink-0"
+            className={`bg-white border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] shrink-0 ${
+              isEssential ? 'rounded-xl p-1.5 space-y-1.5' : 'rounded-2xl p-2.5 sm:p-3 space-y-2'
+            }`}
           >
-            <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
-              <div className="flex-1 min-w-[220px]">
+            <div className={`flex items-center ${isEssential ? 'flex-nowrap gap-1' : 'flex-wrap md:flex-nowrap gap-2'}`}>
+              <div className={`flex-1 ${isEssential ? 'min-w-[100px]' : 'min-w-[220px]'}`}>
                 <ComposerSentenceTray
                   compact
                   tokens={composerTokens}
@@ -1974,14 +2042,16 @@ export function DemoWorkspace({
         </div>
       </main>
 
-      <footer className="border-t border-slate-200/80 bg-white/80">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-          <LicenseBadges compact />
-          <span className="text-[11px] text-slate-400">
-            מצב הדגמה מקומי מלא · סנכרון לשוניות דרך הדפדפן בלבד ללא חיבור לענן
-          </span>
-        </div>
-      </footer>
+      {!isEssential && (
+        <footer className="border-t border-slate-200/80 bg-white/80 shrink-0">
+          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <LicenseBadges compact />
+            <span className="text-[11px] text-slate-400">
+              מצב הדגמה מקומי מלא · סנכרון לשוניות דרך הדפדפן בלבד ללא חיבור לענן
+            </span>
+          </div>
+        </footer>
+      )}
 
       {toast && (
         <div

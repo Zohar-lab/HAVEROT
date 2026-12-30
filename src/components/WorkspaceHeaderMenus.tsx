@@ -67,7 +67,7 @@ export function ModeToggleSwitch({
     <div
       role="group"
       aria-label={useNiqqud ? 'מַעֲבָר בֵּין שִׂיחָה לְאִמּוּן' : 'מעבר בין שיחה לאימון'}
-      className="inline-flex items-center p-1 rounded-2xl bg-slate-100 border-2 border-slate-200/90 shadow-xs shrink-0"
+      className="inline-flex items-center p-0.5 sm:p-1 rounded-xl sm:rounded-2xl bg-slate-100 border border-slate-200/90 sm:border-2 shadow-xs shrink-0"
     >
       <button
         type="button"
@@ -75,7 +75,7 @@ export function ModeToggleSwitch({
         onClick={() => {
           if (!isChat) onSelectChat?.();
         }}
-        className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 sm:px-3.5 py-1 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+        className={`inline-flex items-center gap-1 sm:gap-1.5 min-h-[32px] sm:min-h-[34px] px-2 sm:px-3.5 py-1 rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
           isChat
             ? 'bg-blue-600 text-white shadow-sm'
             : 'text-slate-700 hover:text-slate-900 hover:bg-white/80'
@@ -91,7 +91,7 @@ export function ModeToggleSwitch({
         onClick={() => {
           if (isChat) onSelectPractice?.();
         }}
-        className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 sm:px-3.5 py-1 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+        className={`inline-flex items-center gap-1 sm:gap-1.5 min-h-[32px] sm:min-h-[34px] px-2 sm:px-3.5 py-1 rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
           !isChat
             ? 'bg-[#2B8255] text-white shadow-sm'
             : 'text-slate-700 hover:text-slate-900 hover:bg-white/80'

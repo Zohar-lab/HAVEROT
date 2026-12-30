@@ -13,6 +13,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import type { HelpTopicId } from '../data/helpContent';
+import { useDeviceProfile } from '../hooks/useDeviceProfile';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
@@ -90,6 +91,7 @@ export function AuthGate({
   const [termsOpen, setTermsOpen] = useState(false);
   const [shortcutOpen, setShortcutOpen] = useState(false);
   const { isInstallable, isInstalled, deviceType, install } = usePWAInstall();
+  const { isEssential } = useDeviceProfile();
 
   const openHelp = (topic?: HelpTopicId) => {
     setHelpTopic(topic ?? null);
@@ -97,10 +99,10 @@ export function AuthGate({
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
+    <div dir="rtl" className="min-h-[100dvh] bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
       {/* Clean modern top bar */}
       <header className="bg-white border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
+        <div className={`max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6 ${isEssential ? 'h-12' : 'h-14 sm:h-16'}`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="./logo.png"
@@ -117,14 +119,15 @@ export function AuthGate({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {onOpenDemo && (
               <button
                 type="button"
                 onClick={onOpenDemo}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#18442D] bg-[#EFF8F3] hover:bg-[#dff2e7] rounded-xl border border-[#C5E4D3] transition-colors cursor-pointer whitespace-nowrap"
+                aria-label="הדגמה"
+                className="inline-flex items-center justify-center gap-1 sm:gap-1.5 min-h-[34px] sm:min-h-[38px] px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#18442D] bg-[#EFF8F3] hover:bg-[#dff2e7] rounded-xl border border-[#C5E4D3] transition-colors cursor-pointer whitespace-nowrap"
               >
-                <MessageSquare className="w-3.5 h-3.5 text-[#2B8255]" />
+                <MessageSquare className="w-3.5 h-3.5 text-[#2B8255] shrink-0" />
                 <span>הדגמה</span>
               </button>
             )}
@@ -141,34 +144,36 @@ export function AuthGate({
             <button
               type="button"
               onClick={() => openHelp('getting-started')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              aria-label="מדריך"
+              className="inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+              <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
               <span className="hidden sm:inline">מדריך</span>
             </button>
             <button
               type="button"
               onClick={() => setAboutOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              aria-label="אודות"
+              className="hidden min-[380px]:inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <HeartHandshake className="w-3.5 h-3.5 text-[#2B8255]" />
+              <HeartHandshake className="w-3.5 h-3.5 text-[#2B8255] shrink-0" />
               <span className="hidden sm:inline">אודות</span>
             </button>
             <button
               type="button"
               onClick={mode === 'denied' ? onSignOut : onSignIn}
               disabled={authBusy}
-              className="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-4 py-1.5 text-[11px] sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {mode === 'denied' ? 'החלף חשבון' : 'כניסה'}
+              {mode === 'denied' ? 'החלף' : 'כניסה'}
             </button>
           </div>
         </div>
       </header>
 
       {/* Balanced 2-column modern gateway */}
-      <main className="flex-1 flex items-center px-4 sm:px-6 py-8 sm:py-12 lg:py-20">
-        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-12 lg:gap-16 items-stretch">
+      <main className={`flex-1 flex items-center px-4 sm:px-6 ${isEssential ? 'py-4' : 'py-8 sm:py-12 lg:py-20'}`}>
+        <div className={`max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 items-stretch ${isEssential ? 'gap-5' : 'gap-8 sm:gap-12 lg:gap-16'}`}>
           <div className="lg:col-span-6 flex flex-col justify-center">
             {mode === 'denied' ? (
               <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
@@ -228,27 +233,45 @@ export function AuthGate({
               </div>
             ) : (
               <div>
-                <div className="mb-4">
+                <div className={isEssential ? 'mb-2.5 flex items-center gap-3' : 'mb-4'}>
                   <img
                     src="./logo.png"
                     alt="לוגו חברימ.ות"
-                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-white border border-slate-200/90 shadow-[0_6px_20px_rgba(37,99,235,0.08)] p-1.5 object-contain"
+                    className={`${
+                      isEssential
+                        ? 'w-14 h-14 rounded-2xl p-1'
+                        : 'w-24 h-24 sm:w-28 sm:h-28 rounded-3xl p-1.5'
+                    } bg-white border border-slate-200/90 shadow-[0_6px_20px_rgba(37,99,235,0.08)] object-contain shrink-0`}
                   />
+                  {isEssential && (
+                    <div className="min-w-0">
+                      <h1 className="brand-wordmark text-3xl font-bold text-slate-900 leading-none">
+                        חברימ<span className="text-[#2571AD]">.</span>ות
+                      </h1>
+                      <p className="brand-wordmark text-base font-semibold text-[#2571AD] mt-1">
+                        מאמן תקשורת חליפית
+                      </p>
+                    </div>
+                  )}
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-blue-600 mb-2">
-                  תקשורת תומכת וחליפית · הפרדה לפי דומיין
-                </p>
-                <h1 className="brand-wordmark text-4xl sm:text-5xl lg:text-[3.5rem] font-bold text-slate-900 leading-[1.08] mb-2">
-                  חברימ<span className="text-[#2571AD]">.</span>ות
-                </h1>
-                <p className="brand-wordmark text-lg sm:text-2xl font-semibold text-[#2571AD] mb-4 sm:mb-5">
-                  מאמן תקשורת חליפית
-                </p>
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-6 sm:mb-8 max-w-xl">
+                {!isEssential && (
+                  <>
+                    <p className="text-xs sm:text-sm font-semibold text-blue-600 mb-2">
+                      תקשורת תומכת וחליפית · הפרדה לפי דומיין
+                    </p>
+                    <h1 className="brand-wordmark text-4xl sm:text-5xl lg:text-[3.5rem] font-bold text-slate-900 leading-[1.08] mb-2">
+                      חברימ<span className="text-[#2571AD]">.</span>ות
+                    </h1>
+                    <p className="brand-wordmark text-lg sm:text-2xl font-semibold text-[#2571AD] mb-4 sm:mb-5">
+                      מאמן תקשורת חליפית
+                    </p>
+                  </>
+                )}
+                <p className={`${isEssential ? 'text-xs mb-4' : 'text-sm sm:text-base mb-6 sm:mb-8'} text-slate-600 leading-relaxed max-w-xl`}>
                   מרחב שיחה בעברית המאפשר לתלמידים שמתקשים בכתיבה להביע רגשות, צרכים ורעיונות בעזרת משפחות סמלים ברורות, הקראה קולית וחיבור מהיר לחדר משותף עם מורה או חבר ממחשב אחר.
                 </p>
 
-                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 mb-4">
+                <div className={`flex flex-col sm:flex-row sm:flex-wrap sm:items-center ${isEssential ? 'gap-2 mb-3' : 'gap-3 mb-4'}`}>
                   <button
                     type="button"
                     onClick={onSignIn}
@@ -310,7 +333,7 @@ export function AuthGate({
                   </p>
                 )}
 
-                <div className="pt-6 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm">
+                <div className={`${isEssential ? 'hidden' : 'grid'} pt-6 border-t border-slate-200/80 grid-cols-1 sm:grid-cols-3 gap-6 text-sm`}>
                   <div className="space-y-1">
                     <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                       <Volume2 className="w-4 h-4 text-[#2B8255]" />

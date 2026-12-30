@@ -24,7 +24,7 @@ export function SafeExitButton({
         type="button"
         onClick={() => setConfirmOpen(true)}
         aria-label={canEndAndWipe ? 'יציאה או סיום שיחה' : 'יציאה מהשיחה'}
-        className="inline-flex items-center gap-1 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center justify-center gap-1 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
       >
         <LogOut className="w-3.5 h-3.5 shrink-0" />
         <span className="hidden sm:inline">

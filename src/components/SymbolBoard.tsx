@@ -42,6 +42,7 @@ import {
   stripNiqqud,
 } from '../data/symbolNiqqud';
 import { useAccessibilitySettings, type SymbolSize } from '../hooks/useAccessibilitySettings';
+import { useDeviceProfile } from '../hooks/useDeviceProfile';
 import {
   computeNextGridIndex,
   useAccessibilityInputController,
@@ -169,6 +170,36 @@ const SIZE_CLASSES: Record<
   },
 };
 
+const ESSENTIAL_SIZE_CLASSES: Record<
+  SymbolSize,
+  { grid: string; card: string; iconWrap: string; iconSvg: string; emoji: string; word: string }
+> = {
+  sm: {
+    grid: 'grid-cols-3 sm:grid-cols-4 auto-rows-min gap-1.5',
+    card: 'min-w-[52px] min-h-[70px] px-1.5 py-1.5 gap-1 rounded-xl',
+    iconWrap: 'w-8 h-8 rounded-lg',
+    iconSvg: 'w-5 h-5',
+    emoji: 'text-lg',
+    word: 'text-[11px] leading-tight',
+  },
+  md: {
+    grid: 'grid-cols-3 sm:grid-cols-4 auto-rows-min gap-2',
+    card: 'min-w-[56px] min-h-[82px] px-2 py-2 gap-1 rounded-xl',
+    iconWrap: 'w-9 h-9 rounded-lg',
+    iconSvg: 'w-6 h-6',
+    emoji: 'text-xl',
+    word: 'text-xs leading-tight',
+  },
+  lg: {
+    grid: 'grid-cols-2 sm:grid-cols-3 auto-rows-min gap-2',
+    card: 'min-w-[60px] min-h-[96px] px-2.5 py-2.5 gap-1.5 rounded-2xl',
+    iconWrap: 'w-11 h-11 rounded-xl',
+    iconSvg: 'w-8 h-8',
+    emoji: 'text-2xl',
+    word: 'text-sm leading-tight',
+  },
+};
+
 const CUSTOM_FAMILY_STYLE = {
   cardClass: 'bg-[#F8F3FC] border-[#E0CCF2] hover:border-[#B587DF] text-[#422061]',
   iconTintClass: 'text-[#7C3AED]',
@@ -192,13 +223,16 @@ export function SymbolBoard({
 }: SymbolBoardProps) {
   const { settings, updateSettings, toggleMaskedWord, clearMaskedWords } =
     useAccessibilitySettings();
+  const { isEssential, isTouch } = useDeviceProfile();
   const [activeFamilyId, setActiveFamilyId] = useState<string>(SYMBOL_FAMILIES[0].id);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchExpanded, setSearchExpanded] = useState(false);
   const [maskEditMode, setMaskEditMode] = useState(false);
   const [boardConfigOpen, setBoardConfigOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>(() => loadWordList(FAVORITES_STORAGE_KEY));
   const [recents, setRecents] = useState<string[]>(() => loadWordList(RECENTS_STORAGE_KEY));
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const boardConfigRef = useRef<HTMLDivElement | null>(null);
 
@@ -228,7 +262,10 @@ export function SymbolBoard({
     saveWordList(RECENTS_STORAGE_KEY, recents);
   }, [recents]);
 
-  const sizeCfg = SIZE_CLASSES[settings.symbolSize];
+  const sizeCfg = isEssential
+    ? ESSENTIAL_SIZE_CLASSES[settings.symbolSize]
+    : SIZE_CLASSES[settings.symbolSize];
+  const showInlineSearch = !isEssential || searchExpanded || searchQuery.length > 0;
 
   const allEntries = useMemo<BoardEntry[]>(() => {
     const builtIn: BoardEntry[] = [];
@@ -446,50 +483,86 @@ export function SymbolBoard({
 
   return (
     <section
-      className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-3.5 sm:p-4 lg:p-5 flex flex-col gap-3 flex-1 h-full min-h-0"
+      className={`bg-white border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col flex-1 h-full min-h-0 ${
+        isEssential
+          ? 'rounded-xl p-2 gap-1.5'
+          : 'rounded-2xl p-3.5 sm:p-4 lg:p-5 gap-3'
+      }`}
       aria-label="לוח סמלים"
     >
       {/* Compact Header with Mode-Aware Teacher Controls (CHG-017) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug whitespace-nowrap">
-            {useNiqqud ? 'סִפְרִיַּת הַסְּמָלִים' : 'ספריית סמלים'}
+      <div className={`flex items-center justify-between gap-2 shrink-0 ${isEssential ? 'flex-nowrap' : 'flex-wrap'}`}>
+        <div className={`flex items-center gap-1.5 min-w-0 ${isEssential && showInlineSearch ? 'hidden' : ''}`}>
+          <h2 className={`${isEssential ? 'text-[13px]' : 'text-sm sm:text-base'} font-bold text-slate-900 leading-snug whitespace-nowrap truncate`}>
+            {isEssential
+              ? activeLabel
+              : useNiqqud
+                ? 'סִפְרִיַּת הַסְּמָלִים'
+                : 'ספריית סמלים'}
           </h2>
-          {onOpenHelp && (
+          {onOpenHelp && !isEssential && (
             <InfoHelpButton
               topicId="symbol-board"
               onOpenHelp={onOpenHelp}
               label="הסבר על לוח הסמלים"
             />
           )}
-          <span className="text-xs text-slate-500 hidden sm:inline truncate">
-            · {activeLabel} · {activeRoleNote}
-          </span>
+          {!isEssential && (
+            <span className="text-xs text-slate-500 hidden sm:inline truncate">
+              · {activeLabel} · {activeRoleNote}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Quick search inline in header for vertical space efficiency */}
-          <div className="relative w-44 sm:w-52">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={useNiqqud ? 'חִפּוּשׂ סֵמֶל...' : 'חיפוש מהיר בסמלים...'}
-              aria-label="חיפוש סמל"
-              className="w-full pr-8 pl-7 py-1.5 min-h-[38px] text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-500 transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="נקה חיפוש"
-                className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute left-1 top-1/2 -translate-y-1/2 cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+        <div className={`flex items-center gap-1.5 ${isEssential && showInlineSearch ? 'flex-1 min-w-0' : 'shrink-0'}`}>
+          {showInlineSearch ? (
+            <div className={`relative ${isEssential ? 'flex-1 min-w-0' : 'w-44 sm:w-52'}`}>
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && isEssential && !searchQuery) {
+                    setSearchExpanded(false);
+                  }
+                }}
+                placeholder={useNiqqud ? 'חִפּוּשׂ סֵמֶל...' : 'חיפוש מהיר בסמלים...'}
+                aria-label="חיפוש סמל"
+                className="w-full pr-8 pl-7 py-1.5 min-h-[38px] text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-500 transition-colors"
+              />
+              {(searchQuery || (isEssential && searchExpanded)) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (searchQuery) {
+                      setSearchQuery('');
+                    } else {
+                      setSearchExpanded(false);
+                    }
+                  }}
+                  aria-label={searchQuery ? 'נקה חיפוש' : 'סגור חיפוש'}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 absolute left-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchExpanded(true);
+                window.setTimeout(() => searchInputRef.current?.focus(), 0);
+              }}
+              aria-label="פתח חיפוש סמלים"
+              title="חיפוש סמל"
+              className="adaptive-tap-target inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 cursor-pointer shrink-0 transition-colors"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          )}
 
           {boardMode === 'messenger' ? (
             <TeacherPinMenu
@@ -684,19 +757,23 @@ export function SymbolBoard({
 
       {/* Single unified horizontally-scrollable strip: Core quick words + deduplicated Favorites & Recents */}
       <div
-        className="flex items-center gap-1.5 pb-2.5 border-b border-slate-100 overflow-x-auto workspace-scroll shrink-0"
+        className={`flex items-center border-b border-slate-100 overflow-x-auto workspace-scroll shrink-0 ${
+          isEssential ? 'gap-1 pb-1.5' : 'gap-1.5 pb-2.5'
+        }`}
         aria-label="מילות ליבה, מועדפים ואחרונים"
       >
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 ml-0.5 shrink-0 whitespace-nowrap">
-          <span>{useNiqqud ? 'מִלּוֹת לִבָּה:' : 'ליבה:'}</span>
-          {onOpenHelp && (
-            <InfoHelpButton
-              topicId="core-words"
-              onOpenHelp={onOpenHelp}
-              label="הסבר על מילות הליבה"
-            />
-          )}
-        </span>
+        {!isEssential && (
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 ml-0.5 shrink-0 whitespace-nowrap">
+            <span>{useNiqqud ? 'מִלּוֹת לִבָּה:' : 'ליבה:'}</span>
+            {onOpenHelp && (
+              <InfoHelpButton
+                topicId="core-words"
+                onOpenHelp={onOpenHelp}
+                label="הסבר על מילות הליבה"
+              />
+            )}
+          </span>
+        )}
 
         {CORE_QUICK_WORDS.map((item) => {
           const style = resolveChipStyle(item.word);
@@ -736,10 +813,12 @@ export function SymbolBoard({
           );
         })}
 
-        <span className="w-px h-6 bg-slate-200 mx-1 shrink-0" aria-hidden="true" />
-        <span className="text-[11px] font-semibold text-slate-500 ml-0.5 shrink-0 whitespace-nowrap">
-          {useNiqqud ? 'פִּסּוּק:' : 'פיסוק:'}
-        </span>
+        <span className="w-px h-5 bg-slate-200 mx-0.5 shrink-0" aria-hidden="true" />
+        {!isEssential && (
+          <span className="text-[11px] font-semibold text-slate-500 ml-0.5 shrink-0 whitespace-nowrap">
+            {useNiqqud ? 'פִּסּוּק:' : 'פיסוק:'}
+          </span>
+        )}
 
         {QUICK_PUNCTUATION_ITEMS.map((item) => {
           const style = resolveChipStyle(item.word);
@@ -824,14 +903,22 @@ export function SymbolBoard({
         )}
       </div>
 
-      {/* Main Split: Fixed Vertical Category Column (Right side in RTL) + Dynamic Full-Height Symbol Grid */}
-      <div className="flex flex-col md:flex-row gap-3 flex-1 min-h-0">
+      {/* Main Split: Fixed Vertical Category Column on tablet/desktop; single-row horizontal strip on essential/compact screens */}
+      <div
+        className={`flex flex-1 min-h-0 ${
+          isEssential ? 'flex-col gap-1.5' : 'flex-col md:flex-row gap-3'
+        }`}
+      >
         {!isSearching && (
           <nav
             role="tablist"
-            aria-orientation="vertical"
+            aria-orientation={isEssential ? 'horizontal' : 'vertical'}
             aria-label="משפחות סמלים"
-            className="grid grid-cols-3 sm:grid-cols-5 md:flex md:flex-col gap-1.5 w-full md:w-[148px] xl:w-[162px] shrink-0 md:pl-2.5 md:border-l md:border-slate-100 overflow-y-auto workspace-scroll"
+            className={
+              isEssential
+                ? 'flex flex-nowrap overflow-x-auto gap-1.5 pb-1 shrink-0 workspace-scroll'
+                : 'grid grid-cols-3 sm:grid-cols-5 md:flex md:flex-col gap-1.5 w-full md:w-[148px] xl:w-[162px] shrink-0 md:pl-2.5 md:border-l md:border-slate-100 overflow-y-auto workspace-scroll'
+            }
           >
             {SYMBOL_FAMILIES.map((family) => {
               const selected = family.id === activeFamilyId;
@@ -846,14 +933,18 @@ export function SymbolBoard({
                     setActiveFamilyId(family.id);
                     onSelectFamily?.(family.label);
                   }}
-                  className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-[13px] font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`rounded-xl border font-bold flex items-center transition-colors cursor-pointer whitespace-nowrap ${
+                    isEssential
+                      ? 'adaptive-tap-target shrink-0 min-h-[38px] px-2.5 py-1.5 gap-1.5 text-[12px]'
+                      : 'w-full min-h-[42px] px-2.5 py-2 gap-2 text-xs sm:text-[13px]'
+                  } ${
                     selected
                       ? family.tabActiveClass
                       : 'bg-slate-50/70 border-slate-200/90 text-slate-800 hover:bg-slate-100 hover:border-slate-300'
                   }`}
                 >
                   <span
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    className={`${isEssential ? 'w-6 h-6' : 'w-7 h-7'} rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                       selected
                         ? 'bg-white/20 text-white'
                         : `bg-white ${family.iconTintClass}`
@@ -876,14 +967,18 @@ export function SymbolBoard({
                   setActiveFamilyId('custom');
                   onSelectFamily?.('סמלים אישיים');
                 }}
-                className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-[13px] font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`rounded-xl border font-bold flex items-center transition-colors cursor-pointer whitespace-nowrap ${
+                  isEssential
+                    ? 'adaptive-tap-target shrink-0 min-h-[38px] px-2.5 py-1.5 gap-1.5 text-[12px]'
+                    : 'w-full min-h-[42px] px-2.5 py-2 gap-2 text-xs sm:text-[13px]'
+                } ${
                   activeFamilyId === 'custom'
                     ? CUSTOM_FAMILY_STYLE.tabActiveClass
                     : 'bg-slate-50/70 border-slate-200/90 text-slate-800 hover:bg-slate-100 hover:border-slate-300'
                 }`}
               >
                 <span
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                  className={`${isEssential ? 'w-6 h-6' : 'w-7 h-7'} rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                     activeFamilyId === 'custom'
                       ? 'bg-white/20 text-white'
                       : `bg-white ${CUSTOM_FAMILY_STYLE.iconTintClass}`
@@ -904,13 +999,16 @@ export function SymbolBoard({
         {/* Dynamic Full-Height Symbol Grid (CHG-009 & CHG-010) */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-y-auto workspace-scroll">
           {visibleEntries.length === 0 ? (
-            <div className="flex-1 min-h-[200px] flex items-center justify-center text-center text-xs sm:text-sm text-slate-500 border border-dashed border-slate-200 rounded-2xl p-6">
+            <div className="flex-1 min-h-[160px] flex items-center justify-center text-center text-xs sm:text-sm text-slate-500 border border-dashed border-slate-200 rounded-2xl p-6">
               {isSearching
                 ? 'לא נמצאו סמלים התואמים לחיפוש.'
                 : 'עדיין לא נוספו סמלים אישיים בדומיין זה.'}
             </div>
           ) : (
-            <div ref={gridRef} className={`grid flex-1 h-full min-h-[240px] ${sizeCfg.grid}`}>
+            <div
+              ref={gridRef}
+              className={`grid flex-1 ${isEssential ? 'content-start pb-2' : 'h-full min-h-[240px]'} ${sizeCfg.grid}`}
+            >
               {visibleEntries.map((entry, idx) => {
                 const isFav = favorites.includes(entry.word);
                 const isMasked = maskedSet.has(entry.word);
@@ -981,8 +1079,8 @@ export function SymbolBoard({
                       )}
                     </button>
 
-                    {/* Star favorite pin */}
-                    {!maskEditMode && (
+                    {/* Star favorite pin (avoid clutter & accidental taps on touch/essential unless already pinned) */}
+                    {!maskEditMode && (!isTouch || !isEssential || isFav) && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -991,7 +1089,7 @@ export function SymbolBoard({
                         }}
                         aria-label={isFav ? `הסר ${entry.word} ממועדפים` : `הוסף ${entry.word} למועדפים`}
                         title={isFav ? 'הסר ממועדפים' : 'הוסף למועדפים'}
-                        className={`absolute top-1.5 left-1.5 w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-opacity ${
+                        className={`absolute top-1 left-1 w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-opacity ${
                           isFav
                             ? 'opacity-100 bg-white/90 text-amber-500 shadow-xs'
                             : 'opacity-0 group-hover:opacity-100 focus:opacity-100 bg-white/85 text-slate-400 hover:text-amber-500'

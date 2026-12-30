@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   Hand,
+  MonitorSmartphone,
   MousePointerClick,
   RotateCcw,
   SlidersHorizontal,
@@ -22,6 +23,14 @@ import {
   type SymbolSize,
 } from '../hooks/useAccessibilitySettings';
 import { HOLD_MS_MAX, HOLD_MS_MIN } from '../lib/accessibilityInputController';
+import {
+  getDetailLevelDisplayLabel,
+  getInputModeDisplayLabel,
+  getOSDisplayLabel,
+  getScreenTierDisplayLabel,
+  useDeviceProfile,
+  type DetailLevelOverride,
+} from '../hooks/useDeviceProfile';
 import {
   SPEECH_RATES,
   useHebrewSpeech,
@@ -55,6 +64,13 @@ const DEBOUNCE_OPTIONS: Array<{ value: number; label: string }> = [
 
 const PRESET_ORDER: AccessibilityPresetId[] = ['standard', 'cp_motor', 'reading_focus'];
 
+const DETAIL_LEVEL_OPTIONS: Array<{ id: DetailLevelOverride; label: string }> = [
+  { id: 'auto', label: 'אוטומטי' },
+  { id: 'essential', label: 'תמציתי' },
+  { id: 'balanced', label: 'מאוזן' },
+  { id: 'full', label: 'מלא' },
+];
+
 const RATE_LABELS: Record<SpeechRate, string> = {
   0.5: 'איטי מאוד',
   0.65: 'איטי',
@@ -71,6 +87,7 @@ export function AccessibilityModal({
 }: AccessibilityModalProps) {
   const { settings, updateSettings, applyPreset, clearMaskedWords, resetSettings } =
     useAccessibilitySettings();
+  const deviceProfile = useDeviceProfile();
   const {
     speechEnabled,
     speechError,
@@ -177,6 +194,76 @@ export function AccessibilityModal({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Adaptive device & progressive disclosure level */}
+          <div className="space-y-2.5 p-3 rounded-xl bg-slate-50/90 border border-slate-200/90">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <MonitorSmartphone className="w-4 h-4 text-[#2571AD]" />
+                התאמה למכשיר ורמת פירוט
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                זוהה אוטומטית
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+              <div className="px-2 py-1.5 rounded-lg bg-white border border-slate-200/80">
+                <span className="block text-slate-400">מערכת</span>
+                <span className="font-bold text-slate-800 block truncate">
+                  {getOSDisplayLabel(deviceProfile.os)}
+                </span>
+              </div>
+              <div className="px-2 py-1.5 rounded-lg bg-white border border-slate-200/80">
+                <span className="block text-slate-400">מסך</span>
+                <span className="font-bold text-slate-800 block truncate">
+                  {getScreenTierDisplayLabel(
+                    deviceProfile.screenTier,
+                    deviceProfile.isShortViewport,
+                    deviceProfile.orientation,
+                  )}
+                </span>
+              </div>
+              <div className="px-2 py-1.5 rounded-lg bg-white border border-slate-200/80">
+                <span className="block text-slate-400">קלט פעיל</span>
+                <span className="font-bold text-slate-800 block truncate">
+                  {getInputModeDisplayLabel(deviceProfile.inputMode)}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-slate-700">רמת פירוט בתצוגה</span>
+                <span className="text-slate-500">
+                  פעיל: {getDetailLevelDisplayLabel(deviceProfile.detailLevel)}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-xl">
+                {DETAIL_LEVEL_OPTIONS.map((opt) => {
+                  const active = deviceProfile.detailLevelOverride === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => deviceProfile.setDetailLevelOverride(opt.id)}
+                      className={`py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        active ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                במסכים קטנים או נמוכים מוצגים מיידית ללא גלילה רק כלי הדיבור, הפיסוק ולוח הסמלים; פרטים משניים זמינים בתפריטים או בלשונית שיחה.
+                {deviceProfile.isKeyboard
+                  ? ` קיצורי מקלדת פעילים עם מקש ${deviceProfile.modifierKeyLabel}.`
+                  : ''}
+              </p>
             </div>
           </div>
 
@@ -514,6 +601,7 @@ export function AccessibilityModal({
             type="button"
             onClick={() => {
               resetSettings();
+              deviceProfile.setDetailLevelOverride('auto');
               setRate(0.8);
               setVoiceSource('studio');
               setVoiceURI('');

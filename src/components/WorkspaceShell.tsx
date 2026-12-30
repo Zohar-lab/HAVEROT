@@ -67,6 +67,7 @@ import {
 } from '../data/symbols';
 import { getDisplaySentence, getDisplayWord } from '../data/symbolNiqqud';
 import { resolveUseNiqqud, useAccessibilitySettings } from '../hooks/useAccessibilitySettings';
+import { useDeviceProfile } from '../hooks/useDeviceProfile';
 import { stopSpeech, useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import { P2P_ENABLED, useLanPeer } from '../hooks/useLanPeer';
 import { useRoomEncryption } from '../hooks/useRoomEncryption';
@@ -238,6 +239,8 @@ export function WorkspaceShell({
   const isStudent = !isStaff;
   const tenantDomain = useMemo(() => getTenantDomain(me.domain), [me.domain]);
   const { settings: a11ySettings } = useAccessibilitySettings();
+  const { isEssential, isDesktop } = useDeviceProfile();
+  const [mobilePane, setMobilePane] = useState<'board' | 'chat'>('board');
   const effectiveNiqqud = resolveUseNiqqud(a11ySettings.niqqudMode, isStudent);
   const isFocusMode = a11ySettings.focusMode;
 
@@ -1704,17 +1707,26 @@ export function WorkspaceShell({
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]">
+    <div
+      dir="rtl"
+      className={`${
+        isEssential ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+      } bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]`}
+    >
       {/* Clean Single-Row Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 pt-[env(safe-area-inset-top)] shrink-0">
+        <div
+          className={`max-w-[1680px] mx-auto flex items-center justify-between ${
+            isEssential ? 'px-2 h-12 gap-1.5' : 'px-3 sm:px-5 lg:px-6 h-14 gap-2 sm:gap-3'
+          }`}
+        >
           {/* Start (Right in RTL): Rooms Drawer + Compact Brand */}
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setRoomsDrawerOpen(true)}
               aria-label="רשימת חדרים ושיחות"
-              className="w-9 h-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              className="w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -1724,7 +1736,7 @@ export function WorkspaceShell({
               alt="לוגו חברימ.ות"
               className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
             />
-            <span className="brand-wordmark text-base sm:text-lg font-bold text-slate-900 truncate whitespace-nowrap leading-none">
+            <span className={`brand-wordmark font-bold text-slate-900 truncate whitespace-nowrap leading-none ${isEssential ? 'hidden sm:inline text-base' : 'hidden min-[440px]:inline text-base sm:text-lg'}`}>
               חברימ<span className="text-[#2571AD]">.</span>ות
             </span>
           </div>
@@ -1737,13 +1749,18 @@ export function WorkspaceShell({
           />
 
           {/* End (Left in RTL): Connect + Speech + Regulation Popover + Tools Popover + Safe Exit */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => handleOpenModal('code')}
-              className="min-h-[38px] px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              aria-label={effectiveNiqqud ? 'חִבּוּר לְחֶדֶר' : 'חיבור לחדר'}
+              title={effectiveNiqqud ? 'חִבּוּר לְחֶדֶר' : 'חיבור לחדר'}
+              className="inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3.5 sm:py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              {effectiveNiqqud ? 'חִבּוּר' : 'חיבור לחדר'}
+              <Link2 className="w-3.5 h-3.5 sm:hidden shrink-0" />
+              <span className="hidden sm:inline">
+                {effectiveNiqqud ? 'חִבּוּר' : 'חיבור לחדר'}
+              </span>
             </button>
 
             <button
@@ -1755,7 +1772,7 @@ export function WorkspaceShell({
                 const next = toggleSpeech();
                 showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
               }}
-              className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 speechEnabled
                   ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#dff2e7]'
                   : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
@@ -1823,21 +1840,21 @@ export function WorkspaceShell({
                 aria-expanded={toolsMenuOpen}
                 aria-label="כלים, נגישות, ניהול ופרטי משתמש"
                 onClick={() => setToolsMenuOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`relative inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   toolsMenuOpen
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200'
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span>{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
+                <span className="hidden sm:inline">{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
                 {staffBadgeCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums leading-none">
+                  <span className="sm:static absolute -top-1 -left-1 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums leading-none">
                     {staffBadgeCount}
                   </span>
                 )}
                 <ChevronDown
-                  className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                  className={`hidden sm:inline-block w-3.5 h-3.5 shrink-0 transition-transform ${
                     toolsMenuOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -2173,11 +2190,64 @@ export function WorkspaceShell({
         </div>
       )}
 
-      {/* Main Balanced Workspace Grid — Full-Height 30-35% Right Chat / 65-70% Left Composer + Symbol Board */}
-      <main className="flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 flex flex-col lg:flex-row gap-3 sm:gap-4 items-stretch lg:min-h-[calc(100vh-116px)]">
+      {/* Main Balanced Workspace Grid — Full-Height 30-35% Right Chat / 65-70% Left Composer + Symbol Board; Tabbed on compact/tablet prioritizing Board above fold */}
+      <main
+        className={`flex-1 min-h-0 max-w-[1680px] w-full mx-auto flex flex-col lg:flex-row items-stretch ${
+          isEssential
+            ? 'px-2 py-1.5 gap-1.5 overflow-hidden'
+            : 'px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3 gap-3 sm:gap-4 lg:min-h-[calc(100vh-116px)]'
+        }`}
+      >
+        {/* Compact/Tablet Segmented Pane Switcher (default: board & composer immediately above fold) */}
+        {!isDesktop && (
+          <div
+            role="tablist"
+            aria-label="מעבר בין לוח סמלים לשיחה"
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/75 border border-slate-200 shrink-0"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'board'}
+              onClick={() => setMobilePane('board')}
+              className={`min-h-[36px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                mobilePane === 'board'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#2571AD]" />
+              <span>{effectiveNiqqud ? 'לוּחַ וְדִבּוּר' : 'לוח ודיבור'}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'chat'}
+              onClick={() => setMobilePane('chat')}
+              className={`min-h-[36px] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                mobilePane === 'chat'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#2B8255]" />
+              <span>{effectiveNiqqud ? 'שִׂיחָה' : 'שיחה'}</span>
+              {messages.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold tabular-nums leading-none">
+                  {messages.length}
+                </span>
+              )}
+            </button>
+          </div>
+        )}
+
         {/* Right Narrow Chat Panel (30-35% in RTL) */}
         <section
-          className="w-full lg:w-[32%] lg:min-w-[300px] lg:max-w-[420px] bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex flex-col overflow-hidden shrink-0"
+          className={`${
+            !isDesktop && mobilePane !== 'chat' ? 'hidden' : 'flex'
+          } w-full lg:w-[32%] lg:min-w-[300px] lg:max-w-[420px] ${
+            !isDesktop ? 'flex-1 min-h-0' : 'shrink-0'
+          } bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] flex-col overflow-hidden`}
           aria-label="חלון שיחה"
         >
           {/* Calm Conversation Header with compact lock + participants meta (CHG-011/014) */}
@@ -2707,7 +2777,11 @@ export function WorkspaceShell({
         </section>
 
         {/* Left Main Stage (65-70% in RTL): Unified Hybrid Composer ABOVE Symbol Board (CHG-001/002/006) */}
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
+        <div
+          className={`${
+            !isDesktop && mobilePane !== 'board' ? 'hidden' : 'flex'
+          } flex-1 min-w-0 min-h-0 flex-col ${isEssential ? 'gap-1.5' : 'gap-3'}`}
+        >
           {/* Unified Single-Row Sentence Composer + Conditional Suggestions */}
           <form
             onSubmit={(e) => {
@@ -2718,7 +2792,9 @@ export function WorkspaceShell({
               }
               void handleComposerSubmit(e);
             }}
-            className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-2.5 sm:p-3 space-y-2 shrink-0"
+            className={`bg-white border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] shrink-0 ${
+              isEssential ? 'rounded-xl p-1.5 space-y-1.5' : 'rounded-2xl p-2.5 sm:p-3 space-y-2'
+            }`}
           >
             {activeRoom && activeRoom.status === 'active' && isChatPaused && (
               <div
@@ -2746,8 +2822,8 @@ export function WorkspaceShell({
               </div>
             )}
 
-            <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
-              <div className="flex-1 min-w-[220px]">
+            <div className={`flex items-center ${isEssential ? 'flex-nowrap gap-1' : 'flex-wrap md:flex-nowrap gap-2'}`}>
+              <div className={`flex-1 ${isEssential ? 'min-w-[100px]' : 'min-w-[220px]'}`}>
                 <ComposerSentenceTray
                   compact
                   tokens={composerTokens}
@@ -3008,65 +3084,67 @@ export function WorkspaceShell({
         </div>
       </main>
 
-      {/* Subtle Copyright & Help Footer */}
-      <footer className="border-t border-slate-200/80 bg-white/80 mt-auto">
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-          <LicenseBadges compact isStudent={isStudent} />
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {isStudent && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setTeacherReqOpen(true)}
-                  className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
-                >
-                  בקשת הצטרפות לצוות ומאגר
-                </button>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => openHelp('getting-started')}
-              className="hover:text-blue-700 font-medium cursor-pointer"
-            >
-              {isStudent ? 'מַדְרִיךְ' : 'מדריך שימוש'}
-            </button>
-            <span aria-hidden="true">·</span>
-            {isStaff && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFeedbackSource('workspace');
-                    setFeedbackOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 text-[#6847B0] hover:text-[#3B266B] font-semibold cursor-pointer"
-                >
-                  <MessageSquarePlus className="w-3.5 h-3.5" />
-                  <span>משוב למפתח</span>
-                </button>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setAboutOpen(true)}
-              className="hover:text-blue-700 font-medium cursor-pointer"
-            >
-              {isStudent ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() => setTermsOpen(true)}
-              className="hover:text-blue-700 font-medium cursor-pointer"
-            >
-              {isStudent ? 'תְּנָאֵי שִׁמּוּשׁ' : 'תנאי שימוש'}
-            </button>
+      {/* Subtle Copyright & Help Footer (hidden on essential/compact screens to preserve zero-scroll board space) */}
+      {!isEssential && (
+        <footer className="border-t border-slate-200/80 bg-white/80 mt-auto shrink-0">
+          <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <LicenseBadges compact isStudent={isStudent} />
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {isStudent && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setTeacherReqOpen(true)}
+                    className="hover:text-[#18442D] font-semibold text-[#2B8255] cursor-pointer"
+                  >
+                    בקשת הצטרפות לצוות ומאגר
+                  </button>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => openHelp('getting-started')}
+                className="hover:text-blue-700 font-medium cursor-pointer"
+              >
+                {isStudent ? 'מַדְרִיךְ' : 'מדריך שימוש'}
+              </button>
+              <span aria-hidden="true">·</span>
+              {isStaff && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeedbackSource('workspace');
+                      setFeedbackOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[#6847B0] hover:text-[#3B266B] font-semibold cursor-pointer"
+                  >
+                    <MessageSquarePlus className="w-3.5 h-3.5" />
+                    <span>משוב למפתח</span>
+                  </button>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setAboutOpen(true)}
+                className="hover:text-blue-700 font-medium cursor-pointer"
+              >
+                {isStudent ? 'אוֹדוֹת' : 'אודות ופרטי מפתח'}
+              </button>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => setTermsOpen(true)}
+                className="hover:text-blue-700 font-medium cursor-pointer"
+              >
+                {isStudent ? 'תְּנָאֵי שִׁמּוּשׁ' : 'תנאי שימוש'}
+              </button>
+            </div>
           </div>
-        </div>
-      </footer>
+        </footer>
+      )}
 
       {/* Rooms Drawer */}
       {roomsDrawerOpen && (

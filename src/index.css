@@ -151,3 +151,42 @@ html.a11y-reduced-motion *::after {
   scroll-behavior: auto !important;
 }
 
+/* Adaptive OS / Input-Mode / Detail-Level rules */
+html[data-os="ios"] input,
+html[data-os="ios"] select,
+html[data-os="ios"] textarea,
+html[data-os="ipados"] input,
+html[data-os="ipados"] select,
+html[data-os="ipados"] textarea {
+  font-size: max(16px, 1rem);
+}
+
+html[data-input-mode="touch"] .symbol-card:hover,
+html[data-detail-level="essential"] .symbol-card:hover {
+  transform: none;
+}
+
+html[data-input-mode="touch"] .workspace-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-input-mode="keyboard"] button:focus-visible,
+html[data-input-mode="keyboard"] a:focus-visible,
+html[data-input-mode="keyboard"] input:focus-visible,
+html[data-input-mode="keyboard"] select:focus-visible,
+html[data-input-mode="keyboard"] textarea:focus-visible,
+html[data-input-mode="keyboard"] [tabindex]:focus-visible {
+  outline: 2.5px solid #2563eb;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
+}
+
+html[data-input-mode="touch"] .adaptive-tap-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+html[data-detail-level="essential"] .workspace-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}

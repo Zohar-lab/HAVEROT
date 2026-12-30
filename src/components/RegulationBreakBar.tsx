@@ -224,16 +224,18 @@ export function RegulationBreakBar({
             aria-label={useNiqqud ? 'הַפְסָקָה וְוִסּוּת' : 'הפסקה / ויסות'}
             title={useNiqqud ? 'הַפְסָקָה, נְשִׁימָה וּמַד וִסּוּת' : 'הפסקה, תרגיל נשימה ומד ויסות'}
             onClick={() => setPopoverOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               popoverOpen
                 ? 'bg-amber-100 border-amber-400 text-amber-950 shadow-xs'
                 : 'bg-amber-50/90 hover:bg-amber-100 border-amber-200 text-amber-950'
             }`}
           >
             <PauseCircle className="w-4 h-4 text-amber-700 shrink-0" />
-            <span>{useNiqqud ? 'הַפְסָקָה / וִסּוּת' : 'הפסקה / ויסות'}</span>
+            <span className="hidden sm:inline">
+              {useNiqqud ? 'הַפְסָקָה / וִסּוּת' : 'הפסקה / ויסות'}
+            </span>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-amber-700 shrink-0 transition-transform ${
+              className={`hidden sm:inline-block w-3.5 h-3.5 text-amber-700 shrink-0 transition-transform ${
                 popoverOpen ? 'rotate-180' : ''
               }`}
             />

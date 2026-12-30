@@ -14,6 +14,7 @@ import {
   extractPrefixLetter,
   joinSentenceWithPrepositions,
 } from '../lib/hebrewSentenceJoiner';
+import { useDeviceProfile } from '../hooks/useDeviceProfile';
 import type { SymbolToken } from '../types';
 import { AacPictogram } from './AacPictogram';
 
@@ -139,6 +140,7 @@ export function ComposerSentenceTray({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const localInputRef = useRef<HTMLInputElement | null>(null);
   const activeInputRef = inlineInput?.inputRef ?? localInputRef;
+  const { isEssential, isTouch, isKeyboard } = useDeviceProfile();
 
   const [dragVisual, setDragVisual] = useState<DragVisualState | null>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -280,8 +282,12 @@ export function ComposerSentenceTray({
           }
         }}
         className={`relative ${
-          compact ? 'min-h-[46px] p-1.5 rounded-xl' : 'min-h-[60px] p-2 rounded-2xl'
-        } bg-slate-50/90 border border-slate-300/90 flex flex-wrap items-center gap-1.5 transition-colors ${
+          isEssential
+            ? 'min-h-[42px] p-1 rounded-xl gap-1'
+            : compact
+              ? 'min-h-[46px] p-1.5 rounded-xl gap-1.5'
+              : 'min-h-[60px] p-2 rounded-2xl gap-1.5'
+        } bg-slate-50/90 border border-slate-300/90 flex flex-wrap items-center transition-colors ${
           dragVisual ? 'border-blue-400 bg-blue-50/25' : 'focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/15'
         } ${inlineInput && !isInlineDisabled ? 'cursor-text' : ''}`}
       >
@@ -423,17 +429,19 @@ export function ComposerSentenceTray({
 
         {/* Unified Hybrid Free-Typing Input inside the exact same bar (CHG-002) */}
         {inlineInput && (
-          <div className="flex-1 min-w-[160px] flex items-center gap-1.5 px-1.5 py-0.5">
-            <button
-              type="button"
-              disabled={isInlineDisabled}
-              onClick={() => activeInputRef.current?.focus()}
-              aria-label={useNiqqud ? 'הַקְלָדָה חָפְשִׁית' : 'הקלדה חופשית במקלדת'}
-              title={useNiqqud ? 'הַקְלֵד מִלָּה' : 'הקלד מילה'}
-              className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-40 cursor-pointer shrink-0 transition-colors"
-            >
-              <Keyboard className="w-4 h-4" />
-            </button>
+          <div className={`flex-1 flex items-center gap-1 px-1 py-0.5 ${isEssential ? 'min-w-[96px]' : 'min-w-[160px]'}`}>
+            {!isEssential && (
+              <button
+                type="button"
+                disabled={isInlineDisabled}
+                onClick={() => activeInputRef.current?.focus()}
+                aria-label={useNiqqud ? 'הַקְלָדָה חָפְשִׁית' : 'הקלדה חופשית במקלדת'}
+                title={useNiqqud ? 'הַקְלֵד מִלָּה' : 'הקלד מילה'}
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 disabled:opacity-40 cursor-pointer shrink-0 transition-colors"
+              >
+                <Keyboard className="w-4 h-4" />
+              </button>
+            )}
             <input
               ref={activeInputRef}
               id={inlineInput.id}
@@ -514,11 +522,15 @@ export function ComposerSentenceTray({
         </div>
       )}
 
-      {tokens.length > 1 && !disabled && !compact && (
+      {tokens.length > 1 && !disabled && !compact && !isEssential && (
         <p className="text-[11px] text-slate-400 px-1">
           {useNiqqud
             ? 'גִּרְרוּ סֵמֶל בְּחָפְשִׁיּוּת לְסִדּוּר רָצִיף שֶׁל סֵדֶר הַמִּלִּים בַּמִּשְׁפָּט'
-            : 'טיפ: גררו כל סמל ברציפות (או השתמשו בחיצים) לסידור סדר המילים במשפט'}
+            : isTouch
+              ? 'טיפ: גררו כל סמל ברציפות לסידור סדר המילים במשפט'
+              : isKeyboard
+                ? 'טיפ: מקשי החיצים (← / →) מזיזים סמל, Delete מסיר, או גררו בעכבר'
+                : 'טיפ: גררו כל סמל ברציפות (או השתמשו בחיצים) לסידור סדר המילים במשפט'}
         </p>
       )}
     </div>
