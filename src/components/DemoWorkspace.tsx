@@ -1839,15 +1839,15 @@ export function DemoWorkspace({
             </div>
           )}
 
-          {/* Single-Row Sentence Composer + Conditional Suggestions */}
+          {/* Sentence Composer (2 rows on narrow screens, 1 row on md+) + Conditional Suggestions */}
           <form
             onSubmit={handleSubmit}
             className={`bg-white border border-slate-200/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] shrink-0 ${
               isEssential ? 'rounded-xl p-1.5 space-y-1.5' : 'rounded-2xl p-2.5 sm:p-3 space-y-2'
             }`}
           >
-            <div className={`flex items-center ${isEssential ? 'flex-nowrap gap-1' : 'flex-wrap md:flex-nowrap gap-2'}`}>
-              <div className={`flex-1 ${isEssential ? 'min-w-[100px]' : 'min-w-[220px]'}`}>
+            <div className={`flex flex-col md:flex-row md:items-center ${isEssential ? 'gap-1.5 md:gap-2' : 'gap-2'}`}>
+              <div className="w-full md:flex-1 md:min-w-0">
                 <ComposerSentenceTray
                   compact
                   tokens={composerTokens}
@@ -1885,13 +1885,13 @@ export function DemoWorkspace({
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                {!hasDraftContent && !(isStudent && roomState.chatPaused) && (
+              <div className="w-full md:w-auto flex items-center gap-1 sm:gap-1.5 shrink-0">
+                {!hasDraftContent && !clearedBackup && !(isStudent && roomState.chatPaused) && (
                   <button
                     type="button"
                     aria-pressed={showEmptySuggestions}
                     onClick={() => setShowEmptySuggestions((prev) => !prev)}
-                    className={`inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`inline-flex items-center justify-center gap-1 min-h-[40px] sm:min-h-[44px] px-2.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       showEmptySuggestions
                         ? 'bg-[#F0F7FC] border-[#A8CBE2] text-[#173D5C]'
                         : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -1910,9 +1910,9 @@ export function DemoWorkspace({
                       setManualText(clearedBackup.manualText);
                       setClearedBackup(null);
                     }}
-                    className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-1 min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-950 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0"
                   >
-                    <Undo2 className="w-3.5 h-3.5" />
+                    <Undo2 className="w-3.5 h-3.5 shrink-0" />
                     <span>{effectiveNiqqud ? 'בַּטֵּל' : 'בטל'}</span>
                   </button>
                 )}
@@ -1920,7 +1920,7 @@ export function DemoWorkspace({
                 <button
                   type="submit"
                   disabled={(isStudent && roomState.chatPaused) || !hasDraftContent}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-sm cursor-pointer transition-colors whitespace-nowrap shadow-xs"
+                  className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[44px] px-3 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold text-xs sm:text-sm cursor-pointer transition-colors whitespace-nowrap shadow-xs"
                 >
                   <Send className="w-4 h-4 -scale-x-100 shrink-0" />
                   <span>{effectiveNiqqud ? 'שְׁלַח' : 'שלח'}</span>
@@ -1932,7 +1932,7 @@ export function DemoWorkspace({
                   disabled={!hasDraftContent}
                   aria-label="הקרא משפט"
                   title={effectiveNiqqud ? 'הַקְרֵא מִשְׁפָּט' : 'הקרא משפט'}
-                  className="w-[44px] h-[44px] rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] disabled:opacity-40 text-[#18442D] border border-[#C5E4D3] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                  className="w-10 h-10 sm:w-[44px] sm:h-[44px] rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] disabled:opacity-40 text-[#18442D] border border-[#C5E4D3] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                 >
                   <Volume2 className="w-4 h-4" />
                 </button>
@@ -1943,7 +1943,7 @@ export function DemoWorkspace({
                   disabled={!hasDraftContent}
                   aria-label="מחק אחרון"
                   title={effectiveNiqqud ? 'מְחַק אַחֲרוֹן' : 'מחק אחרון'}
-                  className="w-[44px] h-[44px] rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                  className="w-10 h-10 sm:w-[44px] sm:h-[44px] rounded-xl bg-slate-50 hover:bg-slate-100 disabled:opacity-40 text-slate-700 border border-slate-200 flex items-center justify-center cursor-pointer transition-colors shrink-0"
                 >
                   <Delete className="w-4 h-4 -scale-x-100" />
                 </button>
@@ -1956,7 +1956,7 @@ export function DemoWorkspace({
                     aria-label="פעולות נוספות למשפט"
                     title="נקה הכל"
                     onClick={() => setComposerMenuOpen((prev) => !prev)}
-                    className={`w-[44px] h-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                    className={`w-10 h-10 sm:w-[44px] sm:h-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                       composerMenuOpen
                         ? 'bg-slate-900 text-white border-slate-900'
                         : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
