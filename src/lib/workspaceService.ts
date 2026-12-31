@@ -18,7 +18,7 @@ import {
   generateStationCode,
   sha256Email,
 } from './crypto';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { normalizeWordEntry } from './moderation';
 import {
   applyUserSuspension,
@@ -631,6 +631,42 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
   const roomRef = doc(db, 'rooms', codeData.roomId);
   const myMemberRef = doc(db, 'rooms', codeData.roomId, 'members', me.uid);
 
+  // If this user is already a participant (or staff), inspect the room first so retries succeed cleanly.
+  try {
+    const existingRoomSnap = await getDoc(roomRef);
+    if (existingRoomSnap.exists()) {
+      const existingRoom = existingRoomSnap.data() as RoomDoc;
+      if (existingRoom.status === 'closed' || existingRoom.status === 'archived') {
+        throw new Error('החדר כבר נסגר ואינו פעיל.');
+      }
+      if (existingRoom.participantIds?.includes(me.uid)) {
+        return codeData.roomId;
+      }
+      if (existingRoom.status === 'pending_approval') {
+        throw new Error('החדר עדיין ממתין לאישור מורה.');
+      }
+      if (existingRoom.participantIds && existingRoom.participantIds.length >= 2) {
+        throw new Error('החדר כבר מלא (2 משתתפים מחוברים).');
+      }
+    }
+  } catch (precheckErr) {
+    if (
+      precheckErr instanceof Error &&
+      (precheckErr.message.includes('החדר כבר') ||
+        precheckErr.message.includes('ממתין לאישור'))
+    ) {
+      throw precheckErr;
+    }
+    // Expected permission-denied for a non-member student before joining; proceed to atomic join batch.
+  }
+
+  const safeDisplayName =
+    sanitizeText(me.displayName || me.orgHandle || 'תלמיד', LIMITS.DISPLAY_NAME_MAX) || 'תלמיד';
+  const safeOrgHandle =
+    (me.orgHandle || 'user').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, LIMITS.ORG_HANDLE_MAX) ||
+    'user';
+  const safeStationLabel = sanitizeText(me.stationLabel || '', LIMITS.STATION_LABEL_MAX);
+
   try {
     const batch = writeBatch(db);
     batch.update(roomRef, {
@@ -640,10 +676,10 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
     });
     batch.set(myMemberRef, {
       uid: me.uid,
-      displayName: me.displayName,
-      orgHandle: me.orgHandle,
+      displayName: safeDisplayName,
+      orgHandle: safeOrgHandle,
       domain: me.domain,
-      stationLabel: me.stationLabel,
+      stationLabel: safeStationLabel,
       role: 'peer',
       joinedAt: serverTimestamp(),
       lastReadAt: serverTimestamp(),
@@ -654,8 +690,24 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
   } catch (error) {
     const msg = error instanceof Error ? error.message.toLowerCase() : '';
     const errCode = (error as { code?: string })?.code || '';
+    console.error('joinLanPairingRoom failed:', {
+      code,
+      roomId: codeData.roomId,
+      ownerUid: codeData.uid,
+      meUid: me.uid,
+      meDomain: me.domain,
+      codeDomain: codeData.domain,
+      emailVerified: auth.currentUser?.emailVerified,
+      errCode,
+      message: error instanceof Error ? error.message : String(error),
+    });
     if (errCode === 'permission-denied' || msg.includes('permission')) {
-      throw new Error('החדר עדיין ממתין לאישור מורה (או שכבר נסגר / מלא). נסו שוב לאחר אישור המורה.');
+      if (auth.currentUser && !auth.currentUser.emailVerified) {
+        throw new Error('כתובת האימייל שלך אינה מאומתת. נא להתנתק ולהתחבר מחדש דרך Google.');
+      }
+      throw new Error(
+        'לא ניתן להצטרף לחדר עם קוד זה כרגע (ייתכן שהחדר כבר מלא ב-2 משתתפים, שנסגר, או שקוד החדר שייך לחדר ישן/ממתין). בקשו מהמורה לפתוח קוד חדר חדש ונסו שוב.',
+      );
     }
     handleFirestoreError(error, OperationType.UPDATE, `rooms/${codeData.roomId}`);
   }

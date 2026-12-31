@@ -71,6 +71,12 @@ service cloud.firestore {
         && tenantDomainOf(otherDomain) == myTenantDomain();
     }
 
+    function isRoomSameTenant(roomData) {
+      return ('domain' in roomData)
+        ? isSameTenant(roomData.domain)
+        : myTenantDomain() == 'edu-haifa.org';
+    }
+
     function isOrgUser() {
       return isSignedIn()
         && request.auth.token.email_verified == true
@@ -1009,7 +1015,7 @@ service cloud.firestore {
     // ---------------------------------------------------------
     match /stationCodes/{code} {
       allow get: if isValidStationCode(code)
-        && (isSuperAdmin() || (isOrgUser() && isSameTenant(existing().domain)));
+        && (isSuperAdmin() || (isOrgUser() && (resource == null || isSameTenant(existing().domain))));
       allow list: if false;
 
       allow create: if isTeacher()
@@ -1022,7 +1028,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId))
         && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.createdBy == request.auth.uid
         && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.stationCode == code
-        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.domain == myTenantDomain();
+        && isRoomSameTenant(getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data);
 
       allow update: if false;
 
@@ -1040,7 +1046,7 @@ service cloud.firestore {
         && (
           isSuperAdmin()
           || request.auth.uid in existing().participantIds
-          || (isTeacher() && (('domain' in existing() && isSameTenant(existing().domain)) || (!('domain' in existing()) && myTenantDomain() == 'edu-haifa.org')))
+          || (isTeacher() && isRoomSameTenant(existing()))
         );
 
       allow list: if isSuperAdmin()
@@ -1076,7 +1082,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (!('domain' in existing()) || incoming().domain == existing().domain)
-        && (isSuperAdmin() || (('domain' in existing()) ? isSameTenant(existing().domain) : myTenantDomain() == 'edu-haifa.org'))
+        && (isSuperAdmin() || isRoomSameTenant(existing()))
         && (
           // Action 1: Teacher approves a pending room in same domain
           (
@@ -1162,7 +1168,7 @@ service cloud.firestore {
           && isSameTenant(incoming().domain)
           && incoming().joinedAt == request.time
           && incoming().lastReadAt == request.time
-          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.domain == myTenantDomain()
+          && isRoomSameTenant(getAfter(/databases/$(database)/documents/rooms/$(roomId)).data)
           && (
             (
               getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.type == 'direct'
