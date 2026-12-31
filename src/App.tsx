@@ -24,6 +24,15 @@ import {
 } from './lib/workspaceService';
 import type { UserProfile } from './types';
 
+function isEmbedKeyboardRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URLSearchParams(window.location.search).get('embed') === 'keyboard';
+  } catch {
+    return false;
+  }
+}
+
 function WorkspaceApp() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -292,9 +301,19 @@ function WorkspaceApp() {
 }
 
 export default function App() {
+  const [embedKeyboardMode] = useState(() => isEmbedKeyboardRoute());
   return (
     <ErrorBoundary>
-      <WorkspaceApp />
+      {embedKeyboardMode ? (
+        <PracticeWorkspace
+          mode="guest"
+          embedKeyboard
+          defaultNiqqud
+          onBack={() => {}}
+        />
+      ) : (
+        <WorkspaceApp />
+      )}
       <FloatingSpeechController />
     </ErrorBoundary>
   );

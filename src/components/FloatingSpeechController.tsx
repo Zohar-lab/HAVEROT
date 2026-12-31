@@ -1,26 +1,30 @@
-import { AlertTriangle, Pause, Play, RotateCcw, Square, Volume2, X } from 'lucide-react';
+import { AlertTriangle, Pause, Play, Radio, RotateCcw, Square, Volume2, X } from 'lucide-react';
 import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
 
 /**
  * Translucent floating speech control bar rendered above all windows and modals
- * while Hebrew text-to-speech is speaking, paused, or reporting an error.
+ * while Hebrew text-to-speech is speaking, paused, or reporting an error / virtual mic notice.
  */
 export function FloatingSpeechController() {
   const {
     status,
     currentText,
     speechError,
+    virtualOutputNotice,
+    isVirtualOutputActive,
+    selectedAudioOutputLabel,
     activePlaybackKind,
     rate,
     isActive,
     clearSpeechError,
+    clearVirtualOutputNotice,
     cycleRate,
     togglePause,
     restart,
     stop,
   } = useHebrewSpeech();
 
-  if (!isActive && !speechError) return null;
+  if (!isActive && !speechError && !virtualOutputNotice) return null;
 
   if (!isActive && speechError) {
     return (
@@ -47,6 +51,31 @@ export function FloatingSpeechController() {
     );
   }
 
+  if (!isActive && virtualOutputNotice) {
+    return (
+      <div
+        dir="rtl"
+        role="status"
+        className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] w-[calc(100vw-1.5rem)] max-w-lg pointer-events-auto"
+      >
+        <div className="bg-amber-50/95 backdrop-blur-md border border-amber-200 shadow-[0_10px_28px_rgba(15,23,42,0.14)] rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+          <p className="flex-1 text-xs font-semibold text-amber-950 leading-snug">
+            {virtualOutputNotice}
+          </p>
+          <button
+            type="button"
+            onClick={clearVirtualOutputNotice}
+            aria-label="סגור התראה"
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-amber-700 hover:bg-amber-100 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const isPaused = status === 'paused';
 
   return (
@@ -54,8 +83,28 @@ export function FloatingSpeechController() {
       dir="rtl"
       role="region"
       aria-label="בקרת הקראה"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] w-[calc(100vw-1.5rem)] max-w-lg pointer-events-auto"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[70] w-[calc(100vw-1.5rem)] max-w-lg pointer-events-auto space-y-1.5"
     >
+      {virtualOutputNotice && (
+        <div
+          role="status"
+          className="bg-amber-50/95 backdrop-blur-md border border-amber-200 shadow-sm rounded-xl px-3 py-1.5 flex items-center gap-2"
+        >
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+          <p className="flex-1 text-[11px] font-semibold text-amber-950 leading-snug">
+            {virtualOutputNotice}
+          </p>
+          <button
+            type="button"
+            onClick={clearVirtualOutputNotice}
+            aria-label="סגור התראת TTS"
+            className="w-6 h-6 rounded-md flex items-center justify-center text-amber-700 hover:bg-amber-100 cursor-pointer shrink-0"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+
       <div className="bg-white/75 hover:bg-white/90 backdrop-blur-md border border-slate-300/75 shadow-[0_10px_32px_rgba(15,23,42,0.16)] rounded-2xl px-3 py-2.5 flex items-center gap-2.5 transition-colors">
         <div
           className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
@@ -83,6 +132,12 @@ export function FloatingSpeechController() {
                   ? 'מקריא בקול איכותי'
                   : 'מקריא כעת'}
             </span>
+            {isVirtualOutputActive && activePlaybackKind === 'studio' && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 truncate">
+                <Radio className="w-3 h-3 shrink-0" />
+                <span className="truncate">משדר ל-{selectedAudioOutputLabel || 'מיקרופון'}</span>
+              </span>
+            )}
           </div>
           {currentText && (
             <p className="text-[11px] text-slate-600 truncate leading-snug mt-0.5">

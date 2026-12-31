@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>חברימ.ות — מקלדת תת״ח</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100vh;
+        overflow: hidden;
+        font-family: "Assistant", "Heebo", system-ui, -apple-system, sans-serif;
+        background: #f6f8fb;
+        color: #0f172a;
+        display: flex;
+        flex-direction: column;
+      }
+      .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        background: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        flex-shrink: 0;
+      }
+      .status-wrap {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .title {
+        font-size: 12px;
+        font-weight: 700;
+        color: #0f172a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .status {
+        font-size: 11px;
+        font-weight: 600;
+        color: #2563eb;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .status.ok {
+        color: #15803d;
+      }
+      .status.warn {
+        color: #b45309;
+      }
+      .btn {
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        border-radius: 8px;
+        padding: 5px 9px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: #e2e8f0;
+      }
+      .btn-primary {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff;
+      }
+      .btn-primary:hover {
+        background: #1d4ed8;
+      }
+      .settings-panel {
+        display: none;
+        padding: 10px;
+        background: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        gap: 6px;
+        flex-direction: column;
+        flex-shrink: 0;
+      }
+      .settings-panel.open {
+        display: flex;
+      }
+      .settings-panel label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #334155;
+      }
+      .url-input {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 11px;
+        direction: ltr;
+        text-align: left;
+      }
+      .presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      iframe {
+        flex: 1;
+        width: 100%;
+        border: 0;
+        background: #f6f8fb;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-bar">
+      <div class="status-wrap">
+        <span class="title">חברימ.ות — מקלדת ל-Meet / Docs</span>
+        <span id="ext-status" class="status">מתחבר ללוח האימון...</span>
+      </div>
+      <button id="toggle-settings-btn" type="button" class="btn">כתובת</button>
+    </div>
+
+    <div id="settings-panel" class="settings-panel">
+      <label for="app-url-input">כתובת מצב המקלדת של האפליקציה:</label>
+      <input id="app-url-input" type="url" class="url-input" />
+      <div class="presets">
+        <button id="preset-prod" type="button" class="btn">גרסה משותפת</button>
+        <button id="preset-dev" type="button" class="btn">שרת פיתוח</button>
+        <button id="preset-local" type="button" class="btn">Localhost:3000</button>
+        <button id="save-url-btn" type="button" class="btn btn-primary">טען</button>
+      </div>
+    </div>
+
+    <iframe
+      id="aac-frame"
+      title="לוח סמלים חברימ.ות"
+      allow="clipboard-read; clipboard-write"
+    ></iframe>
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

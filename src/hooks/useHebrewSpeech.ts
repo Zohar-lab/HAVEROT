@@ -14,6 +14,10 @@ const SPEECH_STORAGE_KEY = 'kesher_haifa_speech_enabled';
 const SPEECH_RATE_STORAGE_KEY = 'kesher_haifa_speech_rate';
 const SPEECH_VOICE_STORAGE_KEY = 'kesher_haifa_speech_voice';
 const SPEECH_SOURCE_STORAGE_KEY = 'kesher_haifa_speech_source';
+const AUDIO_OUTPUT_ID_STORAGE_KEY = 'kesher_haifa_audio_output_id';
+const AUDIO_OUTPUT_LABEL_STORAGE_KEY = 'kesher_haifa_audio_output_label';
+const AUDIO_MONITOR_STORAGE_KEY = 'kesher_haifa_audio_local_monitor';
+const EXTERNAL_TTS_ENDPOINT_STORAGE_KEY = 'kesher_haifa_external_tts_endpoint';
 
 export const SPEECH_RATES = [0.5, 0.65, 0.8, 0.9, 1.0, 1.2] as const;
 export type SpeechRate = (typeof SPEECH_RATES)[number];
@@ -27,6 +31,19 @@ export interface VoiceOption {
   lang: string;
 }
 
+export interface AudioOutputDeviceOption {
+  deviceId: string;
+  label: string;
+  groupId: string;
+  isLikelyVirtual: boolean;
+  hasRealLabel: boolean;
+}
+
+type SinkCapableAudioElement = HTMLAudioElement & {
+  sinkId?: string;
+  setSinkId?: (sinkId: string) => Promise<void>;
+};
+
 interface SpeechSnapshot {
   speechEnabled: boolean;
   status: SpeechStatus;
@@ -39,6 +56,17 @@ interface SpeechSnapshot {
   studioAudioCount: number;
   hebrewVoices: VoiceOption[];
   supported: boolean;
+  audioOutputDevices: AudioOutputDeviceOption[];
+  selectedAudioOutputId: string;
+  selectedAudioOutputLabel: string;
+  isVirtualOutputActive: boolean;
+  localMonitorEnabled: boolean;
+  sinkIdSupported: boolean;
+  hasHiddenAudioLabels: boolean;
+  audioOutputLoading: boolean;
+  audioOutputError: string | null;
+  virtualOutputNotice: string | null;
+  externalTtsEndpoint: string;
 }
 
 function loadInitialSpeechEnabled(): boolean {
@@ -82,6 +110,58 @@ function loadInitialVoiceSource(): VoiceSource {
   } catch {
     return 'studio';
   }
+}
+
+function loadInitialAudioOutputId(): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return localStorage.getItem(AUDIO_OUTPUT_ID_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function loadInitialAudioOutputLabel(): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return localStorage.getItem(AUDIO_OUTPUT_LABEL_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function loadInitialLocalMonitor(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(AUDIO_MONITOR_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function loadInitialExternalTtsEndpoint(): string {
+  try {
+    if (typeof localStorage === 'undefined') return '';
+    return localStorage.getItem(EXTERNAL_TTS_ENDPOINT_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function isLikelyVirtualAudioLabel(label: string): boolean {
+  return /cable|vb-audio|blackhole|virtual|voicemeeter|soundflower|loopback|scream|vac/i.test(
+    label,
+  );
+}
+
+export function isAudioOutputSelectionSupported(): boolean {
+  if (typeof window === 'undefined' || typeof HTMLMediaElement === 'undefined') {
+    return false;
+  }
+  return (
+    typeof (HTMLMediaElement.prototype as SinkCapableAudioElement).setSinkId ===
+    'function'
+  );
 }
 
 function canUseSynth(): boolean {
@@ -149,22 +229,49 @@ let speechError: string | null = null;
 let activePlaybackKind: PlaybackKind = null;
 let utteranceGen = 0;
 
+let selectedAudioOutputId = loadInitialAudioOutputId();
+let selectedAudioOutputLabel = loadInitialAudioOutputLabel();
+let localMonitorEnabled = loadInitialLocalMonitor();
+let externalTtsEndpoint = loadInitialExternalTtsEndpoint();
+let audioOutputDevices: AudioOutputDeviceOption[] = [];
+let hasHiddenAudioLabels = false;
+let audioOutputLoading = false;
+let audioOutputError: string | null = null;
+let virtualOutputNotice: string | null = null;
+
 let activeUtterance: SpeechSynthesisUtterance | null = null;
-let sharedAudio: HTMLAudioElement | null = null;
+let sharedAudio: SinkCapableAudioElement | null = null;
+let monitorAudio: SinkCapableAudioElement | null = null;
+let activeObjectUrl: string | null = null;
+let externalTtsAbortController: AbortController | null = null;
 let audioQueue: string[] = [];
 let audioQueueIndex = 0;
 let audioGapTimer: number | null = null;
 let speakDelayTimer: number | null = null;
 let watchdogTimer: number | null = null;
 let errorClearTimer: number | null = null;
+let virtualNoticeTimer: number | null = null;
 
-function getSharedAudio(): HTMLAudioElement | null {
+function isVirtualRoutingActive(): boolean {
+  return Boolean(selectedAudioOutputId && selectedAudioOutputId !== 'default');
+}
+
+function getSharedAudio(): SinkCapableAudioElement | null {
   if (!canUseAudio()) return null;
   if (!sharedAudio) {
-    sharedAudio = new Audio();
+    sharedAudio = new Audio() as SinkCapableAudioElement;
     sharedAudio.preload = 'auto';
   }
   return sharedAudio;
+}
+
+function getMonitorAudio(): SinkCapableAudioElement | null {
+  if (!canUseAudio()) return null;
+  if (!monitorAudio) {
+    monitorAudio = new Audio() as SinkCapableAudioElement;
+    monitorAudio.preload = 'auto';
+  }
+  return monitorAudio;
 }
 
 let snapshot: SpeechSnapshot = {
@@ -179,6 +286,17 @@ let snapshot: SpeechSnapshot = {
   studioAudioCount: STUDIO_AUDIO_COUNT,
   hebrewVoices,
   supported: canUseSynth() || canUseAudio(),
+  audioOutputDevices,
+  selectedAudioOutputId,
+  selectedAudioOutputLabel,
+  isVirtualOutputActive: isVirtualRoutingActive(),
+  localMonitorEnabled,
+  sinkIdSupported: isAudioOutputSelectionSupported(),
+  hasHiddenAudioLabels,
+  audioOutputLoading,
+  audioOutputError,
+  virtualOutputNotice,
+  externalTtsEndpoint,
 };
 
 const listeners = new Set<() => void>();
@@ -196,6 +314,17 @@ function emit() {
     studioAudioCount: STUDIO_AUDIO_COUNT,
     hebrewVoices,
     supported: canUseSynth() || canUseAudio(),
+    audioOutputDevices,
+    selectedAudioOutputId,
+    selectedAudioOutputLabel,
+    isVirtualOutputActive: isVirtualRoutingActive(),
+    localMonitorEnabled,
+    sinkIdSupported: isAudioOutputSelectionSupported(),
+    hasHiddenAudioLabels,
+    audioOutputLoading,
+    audioOutputError,
+    virtualOutputNotice,
+    externalTtsEndpoint,
   };
   for (const listener of listeners) {
     listener();
@@ -221,6 +350,78 @@ function setSpeechError(message: string | null) {
 export function clearSpeechError(): void {
   if (speechError !== null) {
     setSpeechError(null);
+  }
+}
+
+function setVirtualOutputNoticeMessage(message: string | null, autoHideMs = 7500) {
+  virtualOutputNotice = message;
+  if (virtualNoticeTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(virtualNoticeTimer);
+    virtualNoticeTimer = null;
+  }
+  if (message && autoHideMs > 0 && typeof window !== 'undefined') {
+    virtualNoticeTimer = window.setTimeout(() => {
+      virtualOutputNotice = null;
+      virtualNoticeTimer = null;
+      emit();
+    }, autoHideMs);
+  }
+  emit();
+}
+
+export function clearVirtualOutputNotice(): void {
+  if (virtualOutputNotice !== null) {
+    setVirtualOutputNoticeMessage(null, 0);
+  }
+}
+
+export function clearAudioOutputError(): void {
+  if (audioOutputError !== null) {
+    audioOutputError = null;
+    emit();
+  }
+}
+
+async function applySinkIdToElement(
+  audio: SinkCapableAudioElement | null,
+  targetSinkId: string,
+): Promise<boolean> {
+  if (!audio || typeof audio.setSinkId !== 'function') {
+    return targetSinkId === '';
+  }
+  const normalized = targetSinkId === 'default' ? '' : targetSinkId;
+  if ((audio.sinkId || '') === normalized) {
+    return true;
+  }
+  try {
+    await audio.setSinkId(normalized);
+    return true;
+  } catch (err) {
+    const errName = err instanceof DOMException ? err.name : '';
+    if (normalized) {
+      audioOutputError =
+        errName === 'NotFoundError'
+          ? 'התקן המיקרופון הווירטואלי שנבחר לא נמצא כעת — בדקו שהדרייבר פעיל ורעננו את הרשימה.'
+          : 'לא ניתן לנתב שמע להתקן הנבחר בדפדפן זה.';
+      emit();
+      try {
+        await audio.setSinkId('');
+      } catch {
+        // Ignore fallback reset error
+      }
+    }
+    return false;
+  }
+}
+
+function revokeActiveObjectUrl() {
+  if (activeObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeObjectUrl);
+    } catch {
+      // Ignore revoke error
+    }
+    activeObjectUrl = null;
   }
 }
 
@@ -263,6 +464,15 @@ function clearTimers() {
 function stopAudioOnly() {
   audioQueue = [];
   audioQueueIndex = 0;
+  if (externalTtsAbortController) {
+    try {
+      externalTtsAbortController.abort();
+    } catch {
+      // Ignore abort errors
+    }
+    externalTtsAbortController = null;
+  }
+  revokeActiveObjectUrl();
   if (sharedAudio) {
     try {
       sharedAudio.onended = null;
@@ -271,6 +481,16 @@ function stopAudioOnly() {
       sharedAudio.currentTime = 0;
     } catch {
       // Ignore audio reset errors
+    }
+  }
+  if (monitorAudio) {
+    try {
+      monitorAudio.onended = null;
+      monitorAudio.onerror = null;
+      monitorAudio.pause();
+      monitorAudio.currentTime = 0;
+    } catch {
+      // Ignore monitor audio reset errors
     }
   }
 }
@@ -341,6 +561,13 @@ function dispatchBrowserUtterance(
     currentText = '';
     setSpeechError('הדפדפן הנוכחי אינו תומך בהקראה קולית למילים חופשיות.');
     return;
+  }
+
+  if (isVirtualRoutingActive()) {
+    setVirtualOutputNoticeMessage(
+      'טקסט חופשי שאינו במילון מושמע בהקראת המערכת (TTS), והדפדפן אינו מנתב אותה למיקרופון הווירטואלי (מגבלת setSinkId).',
+      8000,
+    );
   }
 
   activePlaybackKind = 'browser';
@@ -439,7 +666,7 @@ function dispatchBrowserUtterance(
   }
 }
 
-function playStudioQueueItem(cleanedFallback: string, gen: number): void {
+async function playStudioQueueItem(cleanedFallback: string, gen: number): Promise<void> {
   if (gen !== utteranceGen) return;
   const audio = getSharedAudio();
   if (!audio) {
@@ -457,6 +684,15 @@ function playStudioQueueItem(cleanedFallback: string, gen: number): void {
     return;
   }
 
+  const desiredSink = isVirtualRoutingActive() ? selectedAudioOutputId : '';
+  if (
+    typeof audio.setSinkId === 'function' &&
+    (audio.sinkId || '') !== desiredSink
+  ) {
+    await applySinkIdToElement(audio, desiredSink);
+    if (gen !== utteranceGen) return;
+  }
+
   activePlaybackKind = 'studio';
   audio.onended = () => {
     if (gen !== utteranceGen) return;
@@ -466,9 +702,10 @@ function playStudioQueueItem(cleanedFallback: string, gen: number): void {
       const gapMs = Math.round(45 / Math.max(0.5, rate));
       audioGapTimer = window.setTimeout(() => {
         audioGapTimer = null;
-        playStudioQueueItem(cleanedFallback, gen);
+        void playStudioQueueItem(cleanedFallback, gen);
       }, gapMs);
     } else {
+      revokeActiveObjectUrl();
       activePlaybackKind = null;
       status = 'idle';
       currentText = '';
@@ -484,10 +721,24 @@ function playStudioQueueItem(cleanedFallback: string, gen: number): void {
     dispatchBrowserUtterance(cleanedFallback, gen, true);
   };
 
+  const shouldPlayLocalMonitor = localMonitorEnabled && isVirtualRoutingActive();
+  const monitor = shouldPlayLocalMonitor ? getMonitorAudio() : null;
+
   try {
     audio.src = nextUrl;
     applyAudioPitchPreservation(audio, rate);
+    if (monitor) {
+      monitor.src = nextUrl;
+      applyAudioPitchPreservation(monitor, rate);
+      monitor.volume = 0.9;
+    }
+
     const playPromise = audio.play();
+    if (monitor) {
+      void monitor.play().catch(() => {
+        // Ignore secondary monitor autoplay rejection
+      });
+    }
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
         if (gen !== utteranceGen) return;
@@ -498,6 +749,56 @@ function playStudioQueueItem(cleanedFallback: string, gen: number): void {
   } catch {
     stopAudioOnly();
     dispatchBrowserUtterance(cleanedFallback, gen, true);
+  }
+}
+
+async function tryPlayExternalTtsEndpoint(
+  cleaned: string,
+  gen: number,
+): Promise<boolean> {
+  const endpoint = externalTtsEndpoint.trim();
+  if (!endpoint) return false;
+
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(endpoint);
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  const controller = new AbortController();
+  externalTtsAbortController = controller;
+  try {
+    const res = await fetch(parsedUrl.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: cleaned, lang: 'he-IL', rate }),
+      signal: controller.signal,
+    });
+    if (gen !== utteranceGen) return true;
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    if (gen !== utteranceGen) return true;
+    if (!blob || blob.size === 0) return false;
+
+    revokeActiveObjectUrl();
+    const objectUrl = URL.createObjectURL(blob);
+    activeObjectUrl = objectUrl;
+    activePlaybackKind = 'studio';
+    audioQueue = [objectUrl];
+    audioQueueIndex = 0;
+    emit();
+    await playStudioQueueItem(cleaned, gen);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (externalTtsAbortController === controller) {
+      externalTtsAbortController = null;
+    }
   }
 }
 
@@ -559,16 +860,32 @@ export function speakHebrew(rawText: string, force = false): void {
     }
   }
 
-  // Prefer saved high-quality studio Hebrew recordings when enabled and available
+  // Prefer saved high-quality studio Hebrew recordings when enabled OR whenever virtual mic routing is active
   const studioClips =
-    voiceSource === 'studio' && canUseAudio() ? resolveAudioSequence(cleaned) : null;
+    (voiceSource === 'studio' || isVirtualRoutingActive()) && canUseAudio()
+      ? resolveAudioSequence(cleaned)
+      : null;
 
   if (studioClips && studioClips.length > 0) {
+    if (virtualOutputNotice) {
+      setVirtualOutputNoticeMessage(null, 0);
+    }
     activePlaybackKind = 'studio';
     audioQueue = studioClips;
     audioQueueIndex = 0;
     emit();
-    playStudioQueueItem(cleaned, gen);
+    void playStudioQueueItem(cleaned, gen);
+    return;
+  }
+
+  if (isVirtualRoutingActive() && externalTtsEndpoint.trim() && canUseAudio()) {
+    activePlaybackKind = 'studio';
+    emit();
+    void tryPlayExternalTtsEndpoint(cleaned, gen).then((played) => {
+      if (!played && gen === utteranceGen) {
+        dispatchBrowserUtterance(cleaned, gen, true);
+      }
+    });
     return;
   }
 
@@ -617,6 +934,13 @@ export function setSpeechRate(nextRate: SpeechRate): void {
       // Ignore playbackRate errors
     }
   }
+  if (monitorAudio && activePlaybackKind === 'studio') {
+    try {
+      applyAudioPitchPreservation(monitorAudio, nextRate);
+    } catch {
+      // Ignore monitor playbackRate errors
+    }
+  }
   emit();
 }
 
@@ -655,6 +979,9 @@ export function pauseSpeech(): void {
   if (activePlaybackKind === 'studio' && sharedAudio) {
     try {
       sharedAudio.pause();
+      if (monitorAudio) {
+        monitorAudio.pause();
+      }
       if (audioGapTimer !== null) {
         window.clearTimeout(audioGapTimer);
         audioGapTimer = null;
@@ -686,10 +1013,14 @@ export function resumeSpeech(): void {
   if (activePlaybackKind === 'studio' && sharedAudio) {
     try {
       if (sharedAudio.ended && audioQueueIndex < audioQueue.length) {
-        playStudioQueueItem(lastSpokenText || currentText, utteranceGen);
+        void playStudioQueueItem(lastSpokenText || currentText, utteranceGen);
       } else {
         applyAudioPitchPreservation(sharedAudio, rate);
         void sharedAudio.play();
+        if (monitorAudio && localMonitorEnabled && isVirtualRoutingActive()) {
+          applyAudioPitchPreservation(monitorAudio, rate);
+          void monitorAudio.play().catch(() => {});
+        }
       }
       status = 'speaking';
       emit();
@@ -745,6 +1076,184 @@ export function toggleSpeechEnabled(): boolean {
   return setSpeechEnabled(!speechEnabled);
 }
 
+export async function refreshAudioOutputDevices(): Promise<
+  AudioOutputDeviceOption[]
+> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.enumerateDevices !== 'function'
+  ) {
+    audioOutputDevices = [];
+    hasHiddenAudioLabels = false;
+    emit();
+    return [];
+  }
+
+  audioOutputLoading = true;
+  emit();
+
+  try {
+    const allDevices = await navigator.mediaDevices.enumerateDevices();
+    const outputDevices = allDevices.filter((d) => d.kind === 'audiooutput');
+
+    let hiddenCount = 0;
+    let unnamedIndex = 1;
+    const mapped: AudioOutputDeviceOption[] = [];
+    const seenIds = new Set<string>();
+
+    for (const d of outputDevices) {
+      if (!d.deviceId || d.deviceId === 'default' || seenIds.has(d.deviceId)) {
+        if (!d.label) hiddenCount += 1;
+        continue;
+      }
+      seenIds.add(d.deviceId);
+      const rawLabel = (d.label || '').trim();
+      const hasRealLabel = rawLabel.length > 0;
+      if (!hasRealLabel) hiddenCount += 1;
+      const label = hasRealLabel
+        ? rawLabel
+        : `התקן שמע #${unnamedIndex++} (חסר אישור לשם)`;
+      mapped.push({
+        deviceId: d.deviceId,
+        label,
+        groupId: d.groupId || '',
+        isLikelyVirtual: hasRealLabel && isLikelyVirtualAudioLabel(rawLabel),
+        hasRealLabel,
+      });
+    }
+
+    audioOutputDevices = mapped;
+    hasHiddenAudioLabels = hiddenCount > 0 || (outputDevices.length === 0 && !selectedAudioOutputId);
+
+    if (selectedAudioOutputId) {
+      const matched = mapped.find((d) => d.deviceId === selectedAudioOutputId);
+      if (matched && matched.hasRealLabel) {
+        selectedAudioOutputLabel = matched.label;
+        try {
+          localStorage.setItem(AUDIO_OUTPUT_LABEL_STORAGE_KEY, matched.label);
+        } catch {
+          // Ignore storage error
+        }
+      }
+    }
+
+    return mapped;
+  } catch {
+    audioOutputError = 'לא ניתן היה לקרוא את רשימת התקני השמע מהדפדפן.';
+    return [];
+  } finally {
+    audioOutputLoading = false;
+    emit();
+  }
+}
+
+export async function requestAudioOutputPermission(): Promise<boolean> {
+  audioOutputError = null;
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getUserMedia !== 'function'
+  ) {
+    audioOutputError =
+      'הדפדפן או הקישור הנוכחי (נדרש HTTPS) אינם תומכים בזיהוי התקני שמע.';
+    emit();
+    return false;
+  }
+
+  audioOutputLoading = true;
+  emit();
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    for (const track of stream.getTracks()) {
+      track.stop();
+    }
+    await refreshAudioOutputDevices();
+    return true;
+  } catch (err) {
+    const errName = err instanceof DOMException ? err.name : '';
+    if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+      audioOutputError =
+        'הרשאת השמע נדחתה. יש לאשר גישה למיקרופון בדפדפן רק כדי להציג שמות התקנים (ההקלטה נסגרת מיד).';
+    } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+      audioOutputError = 'לא זוהו התקני שמע זמינים במחשב זה.';
+    } else if (errName === 'NotReadableError') {
+      audioOutputError = 'התקן השמע תפוס כרגע על ידי תוכנה אחרת.';
+    } else {
+      audioOutputError = 'לא ניתן היה לפתוח את רשימת ההתקנים. ודאו חיבור HTTPS מאובטח.';
+    }
+    return false;
+  } finally {
+    audioOutputLoading = false;
+    emit();
+  }
+}
+
+export async function setAudioOutputId(
+  deviceId: string,
+  explicitLabel?: string,
+): Promise<boolean> {
+  audioOutputError = null;
+  const normalizedId = deviceId === 'default' ? '' : deviceId;
+  selectedAudioOutputId = normalizedId;
+
+  if (!normalizedId) {
+    selectedAudioOutputLabel = '';
+    virtualOutputNotice = null;
+  } else {
+    const matched = audioOutputDevices.find((d) => d.deviceId === normalizedId);
+    selectedAudioOutputLabel =
+      explicitLabel || matched?.label || selectedAudioOutputLabel || 'התקן חיצוני';
+  }
+
+  try {
+    localStorage.setItem(AUDIO_OUTPUT_ID_STORAGE_KEY, normalizedId);
+    localStorage.setItem(AUDIO_OUTPUT_LABEL_STORAGE_KEY, selectedAudioOutputLabel);
+  } catch {
+    // Ignore storage error
+  }
+
+  const audio = getSharedAudio();
+  const ok = await applySinkIdToElement(audio, normalizedId);
+  emit();
+  return ok;
+}
+
+export function setLocalMonitorEnabled(enabled: boolean): void {
+  localMonitorEnabled = enabled;
+  try {
+    localStorage.setItem(AUDIO_MONITOR_STORAGE_KEY, String(enabled));
+  } catch {
+    // Ignore storage error
+  }
+  if (!enabled && monitorAudio) {
+    try {
+      monitorAudio.pause();
+      monitorAudio.currentTime = 0;
+    } catch {
+      // Ignore stop error
+    }
+  }
+  emit();
+}
+
+export function setExternalTtsEndpoint(url: string): void {
+  const cleaned = url.trim();
+  externalTtsEndpoint = cleaned;
+  try {
+    localStorage.setItem(EXTERNAL_TTS_ENDPOINT_STORAGE_KEY, cleaned);
+  } catch {
+    // Ignore storage error
+  }
+  emit();
+}
+
+export function testAudioOutput(): void {
+  audioOutputError = null;
+  speakHebrew('שלום', true);
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', stopSpeech);
   window.addEventListener('beforeunload', stopSpeech);
@@ -754,6 +1263,16 @@ if (typeof window !== 'undefined') {
       window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
     } catch {
       // Fallback ignored
+    }
+  }
+  if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
+    void refreshAudioOutputDevices();
+    try {
+      navigator.mediaDevices.addEventListener('devicechange', () => {
+        void refreshAudioOutputDevices();
+      });
+    } catch {
+      // Ignore devicechange listener errors in restricted contexts
     }
   }
 }
@@ -771,8 +1290,8 @@ function getSnapshot(): SpeechSnapshot {
 
 /**
  * Shared Hebrew speech hook combining pre-generated studio-quality Hebrew MP3
- * recordings (with pitch-preserved speed down to 0.5×) and hardened browser
- * SpeechSynthesis fallback for free-typed words.
+ * recordings (with pitch-preserved speed down to 0.5×), virtual microphone
+ * output routing (`setSinkId`), and hardened browser SpeechSynthesis fallback.
  */
 export function useHebrewSpeech() {
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
@@ -805,13 +1324,32 @@ export function useHebrewSpeech() {
     studioAudioCount: state.studioAudioCount,
     hebrewVoices: state.hebrewVoices,
     isActive: state.status !== 'idle',
+    audioOutputDevices: state.audioOutputDevices,
+    selectedAudioOutputId: state.selectedAudioOutputId,
+    selectedAudioOutputLabel: state.selectedAudioOutputLabel,
+    isVirtualOutputActive: state.isVirtualOutputActive,
+    localMonitorEnabled: state.localMonitorEnabled,
+    sinkIdSupported: state.sinkIdSupported,
+    hasHiddenAudioLabels: state.hasHiddenAudioLabels,
+    audioOutputLoading: state.audioOutputLoading,
+    audioOutputError: state.audioOutputError,
+    virtualOutputNotice: state.virtualOutputNotice,
+    externalTtsEndpoint: state.externalTtsEndpoint,
     toggleSpeech: toggleSpeechEnabled,
     setSpeechEnabled,
     clearSpeechError,
+    clearAudioOutputError,
+    clearVirtualOutputNotice,
     setRate: setSpeechRate,
     cycleRate: cycleSpeechRate,
     setVoiceURI: setSpeechVoiceURI,
     setVoiceSource: setSpeechVoiceSource,
+    setAudioOutputId,
+    setLocalMonitorEnabled,
+    setExternalTtsEndpoint,
+    refreshAudioOutputDevices,
+    requestAudioOutputPermission,
+    testAudioOutput,
     speak,
     speakTokens,
     stop: stopSpeech,

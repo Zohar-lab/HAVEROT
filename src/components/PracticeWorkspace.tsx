@@ -15,6 +15,7 @@ import {
   Delete,
   FolderKanban,
   HeartHandshake,
+  Keyboard as KeyboardIcon,
   LogIn,
   LogOut,
   MoreVertical,
@@ -44,6 +45,7 @@ import {
   useAccessibilitySettings,
 } from '../hooks/useAccessibilitySettings';
 import { useDeviceProfile } from '../hooks/useDeviceProfile';
+import { useExternalKeyboardBridge } from '../hooks/useExternalKeyboardBridge';
 import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
 import {
   buildNiqqudLookup,
@@ -68,6 +70,7 @@ import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
 import { AccessibilityModal } from './AccessibilityModal';
 import { ComposerSentenceTray } from './ComposerSentenceTray';
+import { ExternalKeyboardOverlay } from './ExternalKeyboardOverlay';
 import { HelpGuideModal } from './HelpGuideModal';
 import { LessonTemplatesModal, type ExtraTemplatePhrase } from './LessonTemplatesModal';
 import { LicenseBadges } from './LicenseBadges';
@@ -97,6 +100,7 @@ interface PracticeEntry {
 interface PracticeWorkspaceProps {
   mode: 'guest' | 'member';
   defaultNiqqud?: boolean;
+  embedKeyboard?: boolean;
   customSymbols?: CustomSymbolDoc[];
   userProfile?: UserProfile;
   userEmail?: string;
@@ -143,6 +147,7 @@ function savePracticeHistory(entries: PracticeEntry[]) {
 export function PracticeWorkspace({
   mode,
   defaultNiqqud = true,
+  embedKeyboard = false,
   customSymbols = [],
   userProfile,
   userEmail,
@@ -158,6 +163,7 @@ export function PracticeWorkspace({
   const isFocusMode = a11ySettings.focusMode;
 
   const { speechEnabled, toggleSpeech, speak, speakTokens } = useHebrewSpeech();
+  const keyboardBridge = useExternalKeyboardBridge();
 
   const [entries, setEntries] = useState<PracticeEntry[]>(() => loadPracticeHistory());
   const [composerTokens, setComposerTokens] = useState<SymbolToken[]>([]);
@@ -334,19 +340,73 @@ export function PracticeWorkspace({
     setHelpOpen(true);
   };
 
+  const buildDraftPhrase = useCallback(
+    (tokens: SymbolToken[], extraManual: string) => {
+      const trimmedManual = extraManual.trim();
+      const extraTokens: SymbolToken[] = trimmedManual
+        ? trimmedManual
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((w) => ({
+              word: w.slice(0, LIMITS.TOKEN_WORD_MAX),
+              emoji: WORD_TO_EMOJI.get(w) || '💬',
+            }))
+        : [];
+      const combined = [...tokens, ...extraTokens].slice(0, LIMITS.TOKEN_COUNT_MAX);
+      return joinSentenceWithPrepositions(combined, false).trim();
+    },
+    [],
+  );
+
   const handleSelectSymbol = useCallback(
     (token: SymbolToken) => {
-      setComposerTokens((prev) => {
-        if (prev.length >= LIMITS.TOKEN_COUNT_MAX) {
-          showToast('ניתן לשלב עד 20 סמלים במשפט אחד');
-          return prev;
-        }
-        return [...prev, token];
-      });
+      if (composerTokens.length >= LIMITS.TOKEN_COUNT_MAX) {
+        showToast('ניתן לשלב עד 20 סמלים במשפט אחד');
+        return;
+      }
+      const nextTokens = [...composerTokens, token];
+      setComposerTokens(nextTokens);
       speak(token.word);
+
+      if (
+        (keyboardBridge.floatingOpen || embedKeyboard) &&
+        keyboardBridge.autoCopyOnSymbolSelect
+      ) {
+        const phrase = buildDraftPhrase(nextTokens, manualText);
+        if (phrase) {
+          void keyboardBridge.sendToKeyboard(phrase);
+        }
+      }
     },
-    [showToast, speak],
+    [
+      buildDraftPhrase,
+      composerTokens,
+      embedKeyboard,
+      keyboardBridge,
+      manualText,
+      showToast,
+      speak,
+    ],
   );
+
+  const handleSendToExternalKeyboard = useCallback(async () => {
+    const phrase = buildDraftPhrase(composerTokens, manualText);
+    if (!phrase) {
+      showToast('בחרו סמל או הקלידו מילה לפני השליחה למקלדת');
+      return;
+    }
+    const ok = await keyboardBridge.sendToKeyboard(phrase);
+    speak(phrase);
+    if (ok) {
+      showToast(
+        keyboardBridge.extensionConnected
+          ? 'נשלח ישירות לתוסף Chrome'
+          : 'הועתק ללוח – הדבק עם Ctrl+V',
+      );
+    } else {
+      showToast('הדפדפן חסם גישה ללוח — בדקו הרשאות');
+    }
+  }, [buildDraftPhrase, composerTokens, keyboardBridge, manualText, showToast, speak]);
 
   const handleSpeakDraft = () => {
     const trimmed = manualText.trim();
@@ -494,6 +554,58 @@ export function PracticeWorkspace({
     showToast(effectiveNiqqud ? 'הַלּוּחַ נוּקָּה' : 'לוח האימון נוקה');
   };
 
+  if (embedKeyboard) {
+    return (
+      <div dir="rtl" className="h-[100dvh] w-screen overflow-hidden bg-[#f6f8fb] flex flex-col">
+        <ExternalKeyboardOverlay
+          embedMode
+          bridge={keyboardBridge}
+          composerTokens={composerTokens}
+          manualText={manualText}
+          syncedTextInputValue={syncedTextInputValue}
+          effectiveNiqqud={effectiveNiqqud}
+          niqqudLookup={niqqudLookup}
+          customSymbols={mergedCustomSymbols}
+          speechEnabled={speechEnabled}
+          onToggleSpeech={() => {
+            const next = toggleSpeech();
+            showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית הושתקה');
+          }}
+          onSelectSymbol={handleSelectSymbol}
+          onPreviewSpeak={(word) => speak(word, true)}
+          onSelectFamily={(label) => speak(label)}
+          onSyncedInputChange={handleSyncedInputChange}
+          onUndoLast={handleUndoLast}
+          onClearDraft={() => {
+            setComposerTokens([]);
+            setManualText('');
+          }}
+          onReorderTokens={setComposerTokens}
+          onRemoveToken={(idx) =>
+            setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
+          }
+          onSendCurrentPhrase={() => void handleSendToExternalKeyboard()}
+          onOpenAccessibility={() => setA11yOpen(true)}
+        />
+
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg whitespace-nowrap"
+          >
+            {toast}
+          </div>
+        )}
+
+        <AccessibilityModal
+          open={a11yOpen}
+          onClose={() => setA11yOpen(false)}
+          defaultNiqqudForRole={defaultNiqqud}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       dir="rtl"
@@ -559,6 +671,22 @@ export function PracticeWorkspace({
                 <UserRoleBadge role={userProfile.role} useNiqqud={effectiveNiqqud} />
               </button>
             )}
+            <button
+              type="button"
+              onClick={keyboardBridge.toggleFloatingKeyboard}
+              aria-pressed={keyboardBridge.floatingOpen}
+              aria-label="מצב מקלדת ל-Meet / Docs"
+              title={`מצב מקלדת ל-Meet / Docs (${keyboardBridge.statusLabel})`}
+              className={`hidden md:inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                keyboardBridge.floatingOpen
+                  ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                  : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-200 text-slate-800'
+              }`}
+            >
+              <KeyboardIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>מצב מקלדת ל-Meet / Docs</span>
+            </button>
+
             <button
               type="button"
               aria-pressed={speechEnabled}
@@ -675,6 +803,24 @@ export function PracticeWorkspace({
                         <span>{effectiveNiqqud ? 'סֵדֶר יוֹם וִיזוּאָלִי' : 'סדר יום'}</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        keyboardBridge.toggleFloatingKeyboard();
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-800 hover:bg-blue-50 transition-colors cursor-pointer text-right"
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <KeyboardIcon className="w-4 h-4 text-blue-600 shrink-0" />
+                        <span className="truncate">מצב מקלדת ל-Meet / Docs</span>
+                      </span>
+                      <span className="text-[10px] font-bold text-blue-700 shrink-0">
+                        {keyboardBridge.floatingOpen ? 'פתוח' : 'הפעל'}
+                      </span>
+                    </button>
 
                     <button
                       type="button"
@@ -1294,6 +1440,36 @@ export function PracticeWorkspace({
         open={aboutOpen}
         onClose={() => setAboutOpen(false)}
         onOpenGuide={() => openHelp('symbol-board')}
+      />
+
+      <ExternalKeyboardOverlay
+        bridge={keyboardBridge}
+        composerTokens={composerTokens}
+        manualText={manualText}
+        syncedTextInputValue={syncedTextInputValue}
+        effectiveNiqqud={effectiveNiqqud}
+        niqqudLookup={niqqudLookup}
+        customSymbols={mergedCustomSymbols}
+        speechEnabled={speechEnabled}
+        onToggleSpeech={() => {
+          const next = toggleSpeech();
+          showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית הושתקה');
+        }}
+        onSelectSymbol={handleSelectSymbol}
+        onPreviewSpeak={(word) => speak(word, true)}
+        onSelectFamily={(label) => speak(label)}
+        onSyncedInputChange={handleSyncedInputChange}
+        onUndoLast={handleUndoLast}
+        onClearDraft={() => {
+          setComposerTokens([]);
+          setManualText('');
+        }}
+        onReorderTokens={setComposerTokens}
+        onRemoveToken={(idx) =>
+          setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
+        }
+        onSendCurrentPhrase={() => void handleSendToExternalKeyboard()}
+        onOpenAccessibility={() => setA11yOpen(true)}
       />
     </div>
   );

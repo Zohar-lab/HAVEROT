@@ -70,6 +70,10 @@ interface SymbolBoardProps {
   disabled?: boolean;
   /** 'messenger' collapses teacher toolbar into PIN-protected menu (CHG-017). */
   boardMode?: 'messenger' | 'training';
+  /** Optional target window when portaled into Document Picture-in-Picture */
+  portalWindow?: Window | null;
+  /** Streamlined spacing when rendered in floating / side-panel virtual keyboard */
+  compactFloating?: boolean;
 }
 
 interface BoardEntry {
@@ -220,10 +224,13 @@ export function SymbolBoard({
   useNiqqud = false,
   disabled = false,
   boardMode = 'training',
+  portalWindow = null,
+  compactFloating = false,
 }: SymbolBoardProps) {
   const { settings, updateSettings, toggleMaskedWord, clearMaskedWords } =
     useAccessibilitySettings();
-  const { isEssential, isTouch } = useDeviceProfile();
+  const { isEssential: deviceEssential, isTouch } = useDeviceProfile();
+  const isEssential = deviceEssential || compactFloating;
   const [activeFamilyId, setActiveFamilyId] = useState<string>(SYMBOL_FAMILIES[0].id);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchExpanded, setSearchExpanded] = useState(false);
@@ -238,6 +245,7 @@ export function SymbolBoard({
 
   useEffect(() => {
     if (!boardConfigOpen) return undefined;
+    const ownerDoc = portalWindow?.document ?? document;
     const handlePointerDown = (e: MouseEvent) => {
       if (boardConfigRef.current && !boardConfigRef.current.contains(e.target as Node)) {
         setBoardConfigOpen(false);
@@ -246,13 +254,13 @@ export function SymbolBoard({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setBoardConfigOpen(false);
     };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    ownerDoc.addEventListener('mousedown', handlePointerDown);
+    ownerDoc.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      ownerDoc.removeEventListener('mousedown', handlePointerDown);
+      ownerDoc.removeEventListener('keydown', handleKeyDown);
     };
-  }, [boardConfigOpen]);
+  }, [boardConfigOpen, portalWindow]);
 
   useEffect(() => {
     saveWordList(FAVORITES_STORAGE_KEY, favorites);
@@ -432,6 +440,7 @@ export function SymbolBoard({
     holdMs: settings.holdMs,
     releaseToCommit: maskEditMode ? false : settings.releaseToCommit,
     debounceMs: maskEditMode ? 120 : settings.debounceMs,
+    targetWindow: portalWindow,
     onActivate: (itemId) => {
       const entry = gridItemById.get(itemId);
       if (!entry) return;
@@ -453,10 +462,11 @@ export function SymbolBoard({
 
   const getColumnCount = useCallback(() => {
     const el = gridRef.current;
-    if (!el || typeof window === 'undefined') return 4;
-    const cols = window.getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
+    const ownerWin = portalWindow ?? (typeof window !== 'undefined' ? window : null);
+    if (!el || !ownerWin) return 4;
+    const cols = ownerWin.getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
     return Math.max(1, cols || 4);
-  }, []);
+  }, [portalWindow]);
 
   const handleGridKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {

@@ -6,6 +6,7 @@ export interface AccessibilityInputOptions {
   holdMs: number;
   releaseToCommit: boolean;
   debounceMs: number;
+  targetWindow?: Window | null;
   onActivate: (itemId: string) => void;
   onPreview?: (itemId: string) => void;
   onRepeatAudio?: (itemId: string) => void;
@@ -103,6 +104,7 @@ export function useAccessibilityInputController({
   holdMs,
   releaseToCommit,
   debounceMs,
+  targetWindow,
   onActivate,
   onPreview,
   onRepeatAudio,
@@ -323,11 +325,19 @@ export function useAccessibilityInputController({
     };
     window.addEventListener('pointerup', onGlobalUp);
     window.addEventListener('pointercancel', onGlobalUp);
+    if (targetWindow && targetWindow !== window) {
+      targetWindow.addEventListener('pointerup', onGlobalUp);
+      targetWindow.addEventListener('pointercancel', onGlobalUp);
+    }
     return () => {
       window.removeEventListener('pointerup', onGlobalUp);
       window.removeEventListener('pointercancel', onGlobalUp);
+      if (targetWindow && targetWindow !== window) {
+        targetWindow.removeEventListener('pointerup', onGlobalUp);
+        targetWindow.removeEventListener('pointercancel', onGlobalUp);
+      }
     };
-  }, [cancelGesture, holdingId]);
+  }, [cancelGesture, holdingId, targetWindow]);
 
   return {
     holdingId,
