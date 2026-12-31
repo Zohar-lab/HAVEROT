@@ -80,6 +80,7 @@ import {
   getFullRoleTitle,
   getManagementStatusLabel,
   ModeToggleSwitch,
+  UserRoleBadge,
 } from './WorkspaceHeaderMenus';
 
 const PRACTICE_HISTORY_KEY = 'kesher_practice_history_v1';
@@ -272,7 +273,8 @@ export function PracticeWorkspace({
       ? userProfile.role
       : localRepo.state.activeSimulatedRole;
   const activeDisplayName =
-    userProfile?.displayName ||
+    userProfile?.displayName?.trim() ||
+    userProfile?.orgHandle ||
     (mode === 'member' ? 'משתמש מחובר' : 'אורח באימון חופשי');
   const activeOrgAddress = userProfile
     ? `${userProfile.orgHandle}@${userProfile.domain}`
@@ -523,7 +525,7 @@ export function PracticeWorkspace({
             <img
               src="./logo.png"
               alt="לוגו חברימ.ות"
-              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
+              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden md:block"
             />
 
             <span className={`brand-wordmark font-bold text-slate-900 truncate whitespace-nowrap leading-none ${isEssential ? 'hidden sm:inline text-base' : 'text-base sm:text-lg'}`}>
@@ -541,8 +543,22 @@ export function PracticeWorkspace({
             onSelectChat={mode === 'member' ? onBack : onSwitchToChat}
           />
 
-          {/* End (Left in RTL): Speech toggle + Regulation Popover + Tools Popover */}
+          {/* End (Left in RTL): User Identity Badge (member) + Speech toggle + Regulation Popover + Tools Popover */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            {mode === 'member' && userProfile && (
+              <button
+                type="button"
+                onClick={() => setToolsMenuOpen((prev) => !prev)}
+                aria-label={`${activeDisplayName} · ${getFullRoleTitle(userProfile.role, effectiveNiqqud)}`}
+                title={`${activeDisplayName} · ${getFullRoleTitle(userProfile.role, effectiveNiqqud)}`}
+                className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-xs transition-colors cursor-pointer shrink-0 max-w-[230px]"
+              >
+                <span className="font-bold text-slate-800 truncate max-w-[96px] lg:max-w-[140px]">
+                  {activeDisplayName}
+                </span>
+                <UserRoleBadge role={userProfile.role} useNiqqud={effectiveNiqqud} />
+              </button>
+            )}
             <button
               type="button"
               aria-pressed={speechEnabled}
@@ -744,8 +760,17 @@ export function PracticeWorkspace({
                           <User className="w-4 h-4" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-slate-900 truncate">
-                            {activeDisplayName}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold text-slate-900 truncate">
+                              {activeDisplayName}
+                            </span>
+                            {mode === 'member' && userProfile && (
+                              <UserRoleBadge
+                                role={userProfile.role}
+                                useNiqqud={effectiveNiqqud}
+                                fullLabel
+                              />
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
                             {userEmail ||
@@ -796,6 +821,15 @@ export function PracticeWorkspace({
             </div>
           </div>
         </div>
+        {mode === 'member' && userProfile && (
+          <div className="flex sm:hidden items-center justify-between gap-2 px-2.5 py-1 border-t border-slate-100 bg-slate-50/90">
+            <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-bold text-slate-800">
+              <User className="w-3 h-3 text-[#2571AD] shrink-0" />
+              <span className="truncate">{activeDisplayName}</span>
+            </span>
+            <UserRoleBadge role={userProfile.role} useNiqqud={effectiveNiqqud} fullLabel />
+          </div>
+        )}
       </header>
 
       {/* Main Practice Grid — Full-Height Alignment & Optional Right Goals/History Panel */}

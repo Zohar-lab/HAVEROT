@@ -4,10 +4,12 @@ import {
   createLanPairingRoom,
   createOrOpenDirectRoom,
   findPeerByOrgEmail,
+  isStaffRole,
   joinLanPairingRoom,
 } from '../lib/workspaceService';
 import { formatOrgAddress, sanitizeStationCode } from '../lib/validation';
 import type { EmailDirectoryEntry, UserProfile } from '../types';
+import { UserRoleBadge } from './WorkspaceHeaderMenus';
 
 interface NewConversationModalProps {
   open: boolean;
@@ -26,7 +28,9 @@ export function NewConversationModal({
   onClose,
   onRoomOpened,
 }: NewConversationModalProps) {
-  const [tab, setTab] = useState<'email' | 'code'>(initialTab);
+  const canCreateRoom = isStaffRole(me.role);
+  const displayNickname = me.displayName?.trim() || me.orgHandle;
+  const [tab, setTab] = useState<'email' | 'code'>(canCreateRoom ? initialTab : 'code');
   const [emailInput, setEmailInput] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -41,12 +45,12 @@ export function NewConversationModal({
 
   useEffect(() => {
     if (open) {
-      setTab(initialTab);
+      setTab(canCreateRoom ? initialTab : 'code');
       if (initialCode) {
         setJoinCode(sanitizeStationCode(initialCode));
       }
     }
-  }, [open, initialTab, initialCode]);
+  }, [open, initialTab, initialCode, canCreateRoom]);
 
   if (!open) return null;
 
@@ -155,57 +159,67 @@ export function NewConversationModal({
     >
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
-          <h2 id="new-conv-title" className="text-base font-bold text-slate-900">
-            חיבור למחשב או לתלמיד
-          </h2>
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <h2 id="new-conv-title" className="text-base font-bold text-slate-900">
+              {canCreateRoom ? 'פתיחת חדר או חיבור לתלמיד' : 'הצטרפות לחדר עם קוד'}
+            </h2>
+            <UserRoleBadge role={me.role} fullLabel />
+          </div>
           <button
             type="button"
             onClick={handleClose}
             aria-label="סגור חלון"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="px-6 pt-5 space-y-3">
-          {me.role === 'student' && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
-              כל שיחה חדשה נפתחת רק לאחר אישור מורה. עם סגירת השיחה התוכן נמחק ואינו נשמר.
+          {!canCreateRoom ? (
+            <div className="space-y-2.5">
+              <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                רק מורה או מנהל יכולים לפתוח חדר שיחה חדש. כאן ניתן להצטרף לחדר קיים עם קוד מהמורה.
+              </div>
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+                <span className="font-bold text-slate-800 truncate">{displayNickname}</span>
+                <UserRoleBadge role={me.role} fullLabel />
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('code');
+                  setSearchError(null);
+                }}
+                className={`inline-flex items-center justify-center gap-2 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                  tab === 'code'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Monitor className="w-4 h-4" />
+                קוד חדר
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('email');
+                  setCodeError(null);
+                }}
+                className={`inline-flex items-center justify-center gap-2 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                  tab === 'email'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Mail className="w-4 h-4" />
+                כתובת Gmail
+              </button>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
-            <button
-              type="button"
-              onClick={() => {
-                setTab('code');
-                setSearchError(null);
-              }}
-              className={`inline-flex items-center justify-center gap-2 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                tab === 'code'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Monitor className="w-4 h-4" />
-              קוד חדר
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab('email');
-                setCodeError(null);
-              }}
-              className={`inline-flex items-center justify-center gap-2 py-2 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
-                tab === 'email'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Mail className="w-4 h-4" />
-              כתובת Gmail
-            </button>
-          </div>
         </div>
 
         <div className="p-6">
@@ -237,75 +251,72 @@ export function NewConversationModal({
                 </label>
               </form>
 
-              <div className="border-t border-slate-100 pt-5 space-y-3">
-                <div className="text-sm font-semibold text-slate-900">או צרו חדר חדש לשיתוף</div>
-                {generatedCode ? (
-                  <div className="bg-[#F0F7FC] border border-[#CFE3F3] rounded-xl p-4 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div>
-                        <div className="text-xs font-medium text-[#2571AD] mb-1">
-                          קוד החדר למחשב השני:
+              {canCreateRoom && (
+                <div className="border-t border-slate-100 pt-5 space-y-3">
+                  <div className="text-sm font-semibold text-slate-900">או צרו חדר חדש לשיתוף</div>
+                  {generatedCode ? (
+                    <div className="bg-[#F0F7FC] border border-[#CFE3F3] rounded-xl p-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <div className="text-xs font-medium text-[#2571AD] mb-1">
+                            קוד החדר למחשב השני:
+                          </div>
+                          <div
+                            dir="ltr"
+                            className="text-2xl font-mono font-bold tracking-[0.25em] text-slate-900 tabular-nums"
+                          >
+                            {generatedCode.code}
+                          </div>
                         </div>
-                        <div
-                          dir="ltr"
-                          className="text-2xl font-mono font-bold tracking-[0.25em] text-slate-900 tabular-nums"
-                        >
-                          {generatedCode.code}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleCopyCode}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {copied ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-700" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                            {copied ? 'הועתק' : 'העתק'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRoomOpened(generatedCode.roomId);
+                              handleClose();
+                            }}
+                            className="px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            כנס לחדר
+                          </button>
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleCopyCode}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          {copied ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-700" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                          {copied ? 'הועתק' : 'העתק'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onRoomOpened(generatedCode.roomId);
-                            handleClose();
-                          }}
-                          className="px-3.5 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          כנס לחדר
-                        </button>
                       </div>
                     </div>
-                    {me.role === 'student' && (
-                      <p className="text-xs text-amber-800 leading-relaxed">
-                        בקשת הפתיחה נשלחה למורה. ניתן לשתף את הקוד לאחר שהמורה יאשר את החדר.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    <input
-                      type="text"
-                      maxLength={40}
-                      value={roomTitleInput}
-                      onChange={(e) => setRoomTitleInput(e.target.value)}
-                      placeholder="שם החדר (רשות), למשל: כיתה א׳ 1"
-                      className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleCreateStationCode}
-                      disabled={codeBusy}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
-                    >
-                      {codeBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                      הפק קוד חדר חדש
-                    </button>
-                  </div>
-                )}
-              </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={roomTitleInput}
+                        onChange={(e) => setRoomTitleInput(e.target.value)}
+                        placeholder="שם החדר (רשות), למשל: כיתה א׳ 1"
+                        className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCreateStationCode}
+                        disabled={codeBusy}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                      >
+                        {codeBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                        הפק קוד חדר חדש
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {codeError && (
                 <p role="alert" className="text-xs font-medium text-rose-700 leading-relaxed">

@@ -79,7 +79,7 @@ import {
   reorderComposerTokens,
 } from '../lib/composerSync';
 import { joinSentenceWithPrepositions } from '../lib/hebrewSentenceJoiner';
-import { decryptRoomPayload } from '../lib/crypto';
+import { decryptRoomPayload, sha256Email } from '../lib/crypto';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   buildSafeExcerpt,
@@ -190,6 +190,7 @@ import {
   getFullRoleTitle,
   getManagementStatusLabel,
   ModeToggleSwitch,
+  UserRoleBadge,
 } from './WorkspaceHeaderMenus';
 import { QuickChatRepliesBar } from './QuickChatRepliesBar';
 import { SafeExitButton } from './SafeExitButton';
@@ -237,12 +238,26 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const isStaff = isStaffRole(me.role);
   const isStudent = !isStaff;
+  const displayNickname = me.displayName?.trim() || me.orgHandle;
   const tenantDomain = useMemo(() => getTenantDomain(me.domain), [me.domain]);
   const { settings: a11ySettings } = useAccessibilitySettings();
   const { isEssential, isDesktop } = useDeviceProfile();
   const [mobilePane, setMobilePane] = useState<'board' | 'chat'>('board');
   const effectiveNiqqud = resolveUseNiqqud(a11ySettings.niqqudMode, isStudent);
   const isFocusMode = a11ySettings.focusMode;
+  const connectButtonLabel = isStaff
+    ? effectiveNiqqud
+      ? 'חִבּוּר לְחֶדֶר'
+      : 'חיבור לחדר'
+    : effectiveNiqqud
+      ? 'הִצְטָרְפוּת'
+      : 'הצטרפות לחדר';
+  const meRef = useRef(me);
+  const onProfileUpdatedRef = useRef(onProfileUpdated);
+  useEffect(() => {
+    meRef.current = me;
+    onProfileUpdatedRef.current = onProfileUpdated;
+  }, [me, onProfileUpdated]);
 
   const [rooms, setRooms] = useState<RoomDoc[]>([]);
   const [staffRooms, setStaffRooms] = useState<RoomDoc[]>([]);
@@ -744,6 +759,38 @@ export function WorkspaceShell({
       setMyAssignedDomains(docSnap?.domains ?? []);
     });
   }, [me.role, userEmail]);
+
+  // Live teacher authorization detection: upgrade role immediately if admin adds teachers/{emailHash}
+  useEffect(() => {
+    if (isStaff || !userEmail) return undefined;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void sha256Email(userEmail)
+      .then((hash) => {
+        if (!active) return;
+        unsubscribe = onSnapshot(
+          doc(db, 'teachers', hash),
+          (snap) => {
+            if (!active || !snap.exists()) return;
+            const current = meRef.current;
+            if (!isStaffRole(current.role)) {
+              onProfileUpdatedRef.current({ ...current, role: 'teacher' });
+              showToast('זוהתה הרשאת מורה — כעת ניתן לפתוח חדרים');
+            }
+          },
+          () => {
+            // Non-fatal fallback
+          },
+        );
+      })
+      .catch(() => {
+        // Ignore hashing errors
+      });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [isStaff, userEmail, showToast]);
 
   // Same-domain live subscription for Repository Portal contributions
   useEffect(() => {
@@ -1734,7 +1781,7 @@ export function WorkspaceShell({
             <img
               src="./logo.png"
               alt="לוגו חברימ.ות"
-              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden sm:block"
+              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden md:block"
             />
             <span className={`brand-wordmark font-bold text-slate-900 truncate whitespace-nowrap leading-none ${isEssential ? 'hidden sm:inline text-base' : 'hidden min-[440px]:inline text-base sm:text-lg'}`}>
               חברימ<span className="text-[#2571AD]">.</span>ות
@@ -1753,14 +1800,25 @@ export function WorkspaceShell({
             <button
               type="button"
               onClick={() => handleOpenModal('code')}
-              aria-label={effectiveNiqqud ? 'חִבּוּר לְחֶדֶר' : 'חיבור לחדר'}
-              title={effectiveNiqqud ? 'חִבּוּר לְחֶדֶר' : 'חיבור לחדר'}
-              className="inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3.5 sm:py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              aria-label={connectButtonLabel}
+              title={connectButtonLabel}
+              className="inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 lg:w-auto lg:h-auto lg:min-h-[38px] lg:px-3.5 lg:py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Link2 className="w-3.5 h-3.5 sm:hidden shrink-0" />
-              <span className="hidden sm:inline">
-                {effectiveNiqqud ? 'חִבּוּר' : 'חיבור לחדר'}
+              <Link2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">{connectButtonLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setToolsMenuOpen((prev) => !prev)}
+              aria-label={`${displayNickname} · ${getFullRoleTitle(me.role, effectiveNiqqud)}`}
+              title={`${displayNickname} · ${getFullRoleTitle(me.role, effectiveNiqqud)}`}
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-xs transition-colors cursor-pointer shrink-0 max-w-[165px] md:max-w-[215px] lg:max-w-[245px]"
+            >
+              <span className="font-bold text-slate-800 truncate max-w-[82px] md:max-w-[120px] lg:max-w-[150px]">
+                {displayNickname}
               </span>
+              <UserRoleBadge role={me.role} useNiqqud={effectiveNiqqud} />
             </button>
 
             <button
@@ -1772,7 +1830,7 @@ export function WorkspaceShell({
                 const next = toggleSpeech();
                 showToast(next ? 'הקראה בעברית הופעלה' : 'הקראה בעברית כבויה');
               }}
-              className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-3 sm:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center justify-center gap-1.5 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 lg:w-auto lg:h-auto lg:min-h-[38px] lg:px-3 lg:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 speechEnabled
                   ? 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D] hover:bg-[#dff2e7]'
                   : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
@@ -1783,7 +1841,7 @@ export function WorkspaceShell({
               ) : (
                 <VolumeX className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="hidden sm:inline">
+              <span className="hidden lg:inline">
                 {speechEnabled
                   ? effectiveNiqqud
                     ? 'הַקְרָאָה'
@@ -1847,14 +1905,14 @@ export function WorkspaceShell({
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
+                <span className="hidden lg:inline">{effectiveNiqqud ? 'כֵּלִים' : 'כלים'}</span>
                 {staffBadgeCount > 0 && (
-                  <span className="sm:static absolute -top-1 -left-1 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums leading-none">
+                  <span className="lg:static absolute -top-1 -left-1 px-1 lg:px-1.5 py-0.5 text-[9px] lg:text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums leading-none">
                     {staffBadgeCount}
                   </span>
                 )}
                 <ChevronDown
-                  className={`hidden sm:inline-block w-3.5 h-3.5 shrink-0 transition-transform ${
+                  className={`hidden lg:inline-block w-3.5 h-3.5 shrink-0 transition-transform ${
                     toolsMenuOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -2052,8 +2110,11 @@ export function WorkspaceShell({
                           <User className="w-4 h-4" />
                         </span>
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="text-xs font-bold text-slate-900 truncate">
-                            {me.displayName}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold text-slate-900 truncate">
+                              {displayNickname}
+                            </span>
+                            <UserRoleBadge role={me.role} useNiqqud={effectiveNiqqud} fullLabel />
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
                             {connectionSummaryLabel}
@@ -2114,6 +2175,18 @@ export function WorkspaceShell({
               />
             )}
           </div>
+        </div>
+        {/* Slim mobile identity bar: username/nickname + role badge without crowding header row */}
+        <div className="flex sm:hidden items-center justify-between gap-2 px-2.5 py-1 border-t border-slate-100 bg-slate-50/90">
+          <button
+            type="button"
+            onClick={() => handleOpenModal('code')}
+            className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-bold text-slate-800 cursor-pointer"
+          >
+            <Link2 className="w-3 h-3 text-blue-600 shrink-0" />
+            <span className="truncate">{displayNickname}</span>
+          </button>
+          <UserRoleBadge role={me.role} useNiqqud={effectiveNiqqud} fullLabel />
         </div>
       </header>
 
@@ -2462,9 +2535,9 @@ export function WorkspaceShell({
                     {isStudent ? 'מוּכָנִים לְדַבֵּר בִּסְמָלִים!' : 'מוכנים לשוחח בסמלים'}
                   </div>
                   <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                    {isStudent
-                      ? 'פִּתְחוּ חֶדֶר חָדָשׁ אוֹ הַכְנִיסוּ קוֹד מֵהַמּוֹרָה כְּדֵי לְהַתְחִיל לְדַבֵּר.'
-                      : 'פתחו חדר חדש, הזינו קוד מהמחשב השני או חפשו תלמיד לפי כתובת Gmail ארגונית.'}
+                    {isStaff
+                      ? 'פתחו חדר חדש, הזינו קוד מהמחשב השני או חפשו תלמיד לפי כתובת Gmail ארגונית.'
+                      : 'הַכְנִיסוּ קוֹד חֶדֶר מֵהַמּוֹרָה כְּדֵי לְהִצְטָרֵף לַשִּׂיחָה.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
@@ -2473,15 +2546,17 @@ export function WorkspaceShell({
                     onClick={() => handleOpenModal('code')}
                     className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
                   >
-                    {isStudent ? 'חִבּוּר עִם קוֹד חֶדֶר' : 'חיבור עם קוד חדר'}
+                    {isStaff ? 'פתיחת חדר / קוד' : 'הִצְטָרְפוּת עִם קוֹד חֶדֶר'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenModal('email')}
-                    className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
-                  >
-                    {isStudent ? 'חִפּוּשׂ לְפִי מֵייל' : 'חיפוש לפי Gmail'}
-                  </button>
+                  {isStaff && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenModal('email')}
+                      className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                    >
+                      חיפוש לפי Gmail
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setPracticeOpen(true)}
@@ -2555,7 +2630,7 @@ export function WorkspaceShell({
                   onClick={() => handleOpenModal('code')}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
                 >
-                  {isStudent ? 'פְּתַח שִׂיחָה חֲדָשָׁה' : 'פתח בקשת שיחה חדשה'}
+                  {isStaff ? 'פתח חדר שיחה חדש' : 'הצטרף לחדר עם קוד'}
                 </button>
               </div>
             ) : messagesLoading ? (
@@ -3167,8 +3242,17 @@ export function WorkspaceShell({
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  חדש
+                  {isStaff ? (
+                    <>
+                      <Plus className="w-3.5 h-3.5" />
+                      חדש
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="w-3.5 h-3.5" />
+                      הצטרף
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -3233,7 +3317,7 @@ export function WorkspaceShell({
                     }}
                     className="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg cursor-pointer"
                   >
-                    צור חדר ראשון
+                    {isStaff ? 'צור חדר ראשון' : 'הצטרף עם קוד חדר'}
                   </button>
                 </div>
               ) : (

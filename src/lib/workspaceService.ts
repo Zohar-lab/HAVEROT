@@ -379,6 +379,23 @@ export async function createOrOpenDirectRoom(
     throw new Error('לא ניתן לפתוח שיחה עם משתמש מדומיין אחר. התקשורת מותרת רק באותו דומיין.');
   }
 
+  const deterministicId = buildDirectRoomId(me.uid, peer.uid);
+  let roomId = deterministicId;
+
+  const existing = await getDoc(doc(db, 'rooms', deterministicId));
+  if (existing.exists()) {
+    const existingRoom = existing.data() as RoomDoc;
+    if (existingRoom.status !== 'closed' && existingRoom.status !== 'archived') {
+      return deterministicId;
+    }
+    // Previous room was permanently closed & wiped; create a brand-new room ID.
+    roomId = generateDocId('dm');
+  }
+
+  if (!isStaffRole(me.role)) {
+    throw new Error('רק מורה או מנהל יכולים לפתוח חדר שיחה חדש.');
+  }
+
   const rlCheck = checkUserActionAllowed({
     uid: me.uid,
     isStaff: isStaffRole(me.role),
@@ -403,22 +420,9 @@ export async function createOrOpenDirectRoom(
     throw new Error(rlCheck.reason);
   }
 
-  const deterministicId = buildDirectRoomId(me.uid, peer.uid);
-  let roomId = deterministicId;
-
   try {
-    const existing = await getDoc(doc(db, 'rooms', deterministicId));
-    if (existing.exists()) {
-      const existingRoom = existing.data() as RoomDoc;
-      if (existingRoom.status !== 'closed' && existingRoom.status !== 'archived') {
-        return deterministicId;
-      }
-      // Previous room was permanently closed & wiped; create a brand-new room ID.
-      roomId = generateDocId('dm');
-    }
-
     const roomRef = doc(db, 'rooms', roomId);
-    const initialStatus: RoomStatus = isStaffRole(me.role) ? 'active' : 'pending_approval';
+    const initialStatus: RoomStatus = 'active';
     const title = sanitizeText(peer.displayName, LIMITS.ROOM_TITLE_MAX) || peer.orgHandle;
     const batch = writeBatch(db);
 
@@ -474,6 +478,10 @@ export async function createLanPairingRoom(
   me: UserProfile,
   customTitle?: string,
 ): Promise<{ roomId: string; code: string }> {
+  if (!isStaffRole(me.role)) {
+    throw new Error('רק מורה או מנהל יכולים לפתוח חדר שיחה חדש.');
+  }
+
   const rlCheck = checkUserActionAllowed({
     uid: me.uid,
     isStaff: isStaffRole(me.role),
@@ -509,7 +517,7 @@ export async function createLanPairingRoom(
   const roomRef = doc(db, 'rooms', roomId);
   const memberRef = doc(db, 'rooms', roomId, 'members', me.uid);
   const codeRef = doc(db, 'stationCodes', code);
-  const initialStatus: RoomStatus = isStaffRole(me.role) ? 'waiting' : 'pending_approval';
+  const initialStatus: RoomStatus = 'waiting';
   const rawLabel = (me.stationLabel || me.orgHandle || '').trim();
   const normalizedStationTitle = rawLabel
     ? /^עמדת(\s|$)/.test(rawLabel)

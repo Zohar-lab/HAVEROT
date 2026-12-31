@@ -1012,7 +1012,7 @@ service cloud.firestore {
         && (isSuperAdmin() || (isOrgUser() && isSameTenant(existing().domain)));
       allow list: if false;
 
-      allow create: if isOrgUser()
+      allow create: if isTeacher()
         && isValidStationCode(code)
         && isValidStationCodeDoc(incoming())
         && incoming().code == code
@@ -1032,7 +1032,7 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------
-    // Rooms (Strictly same-domain; student rooms start as pending_approval)
+    // Rooms (Strictly same-domain; only teachers/admins may open new rooms)
     // ---------------------------------------------------------
     match /rooms/{roomId} {
       allow get: if isOrgUser()
@@ -1047,7 +1047,7 @@ service cloud.firestore {
         || (isOrgUser() && request.auth.uid in resource.data.participantIds)
         || (isTeacher() && resource.data.domain == myTenantDomain());
 
-      allow create: if isOrgUser()
+      allow create: if isTeacher()
         && isValidId(roomId)
         && isValidRoom(incoming())
         && incoming().roomId == roomId
@@ -1061,20 +1061,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().lastMessageAt == request.time
         && (
-          (
-            isTeacher()
-            && (
-              (incoming().type == 'direct' && incoming().participantIds.size() == 2 && incoming().status == 'active' && incoming().stationCode == '')
-              || (incoming().type == 'lan_pair' && incoming().participantIds.size() == 1 && incoming().status == 'waiting' && isValidStationCode(incoming().stationCode))
-            )
-          )
-          || (
-            incoming().status == 'pending_approval'
-            && (
-              (incoming().type == 'direct' && incoming().participantIds.size() == 2 && incoming().stationCode == '')
-              || (incoming().type == 'lan_pair' && incoming().participantIds.size() == 1 && isValidStationCode(incoming().stationCode))
-            )
-          )
+          (incoming().type == 'direct' && incoming().participantIds.size() == 2 && incoming().status == 'active' && incoming().stationCode == '')
+          || (incoming().type == 'lan_pair' && incoming().participantIds.size() == 1 && incoming().status == 'waiting' && isValidStationCode(incoming().stationCode))
         );
 
       allow update: if isOrgUser()

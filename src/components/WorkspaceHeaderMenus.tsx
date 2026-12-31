@@ -48,6 +48,53 @@ export function getFullRoleTitle(role: UserRole, useNiqqud = false): string {
   }
 }
 
+export function getRoleBadgeClasses(role: UserRole): string {
+  switch (role) {
+    case 'super_admin':
+      return 'bg-slate-900 text-white border-slate-900';
+    case 'teacher':
+      return 'bg-[#173D5C] text-white border-[#173D5C]';
+    case 'editor':
+    case 'domain_editor':
+    case 'recommender':
+      return 'bg-[#F5F1FC] text-[#3B266B] border-[#DDD2F2]';
+    default:
+      return 'bg-slate-100 text-slate-700 border-slate-200';
+  }
+}
+
+interface UserRoleBadgeProps {
+  role: UserRole;
+  useNiqqud?: boolean;
+  fullLabel?: boolean;
+  className?: string;
+}
+
+export function UserRoleBadge({
+  role,
+  useNiqqud = false,
+  fullLabel = false,
+  className = '',
+}: UserRoleBadgeProps) {
+  const isStaffBadge = role === 'super_admin' || role === 'teacher';
+  const label = fullLabel
+    ? getFullRoleTitle(role, useNiqqud)
+    : getManagementStatusLabel(role, useNiqqud);
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-bold leading-none whitespace-nowrap shrink-0 ${getRoleBadgeClasses(role)} ${className}`}
+    >
+      {isStaffBadge ? (
+        <Shield className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+      ) : (
+        <User className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+      )}
+      <span>{label}</span>
+    </span>
+  );
+}
+
 interface ModeToggleSwitchProps {
   activeMode: 'chat' | 'practice';
   useNiqqud?: boolean;
