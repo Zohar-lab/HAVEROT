@@ -111,11 +111,48 @@
         flex-wrap: wrap;
         gap: 6px;
       }
+      .hint {
+        margin: 0;
+        font-size: 11px;
+        color: #475569;
+        line-height: 1.45;
+      }
+      .empty-state {
+        flex: 1;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        text-align: center;
+      }
+      .empty-state.open {
+        display: flex;
+      }
+      .empty-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 18px;
+        max-width: 320px;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .empty-card h2 {
+        margin: 0;
+        font-size: 14px;
+        color: #0f172a;
+      }
       iframe {
         flex: 1;
         width: 100%;
         border: 0;
         background: #f6f8fb;
+        display: none;
+      }
+      iframe.ready {
+        display: block;
       }
     </style>
   </head>
@@ -123,19 +160,40 @@
     <div class="top-bar">
       <div class="status-wrap">
         <span class="title">חברימ.ות — מקלדת ל-Meet / Docs</span>
-        <span id="ext-status" class="status">מתחבר ללוח האימון...</span>
+        <span id="ext-status" class="status">ממתין להגדרת כתובת האפליקציה</span>
       </div>
       <button id="toggle-settings-btn" type="button" class="btn">כתובת</button>
     </div>
 
     <div id="settings-panel" class="settings-panel">
-      <label for="app-url-input">כתובת מצב המקלדת של האפליקציה:</label>
-      <input id="app-url-input" type="url" class="url-input" />
+      <label for="app-url-input">כתובת האפליקציה שלך (למשל GitHub Pages):</label>
+      <input
+        id="app-url-input"
+        type="url"
+        class="url-input"
+        placeholder="https://USERNAME.github.io/REPO/?embed=keyboard"
+      />
       <div class="presets">
-        <button id="preset-prod" type="button" class="btn">גרסה משותפת</button>
-        <button id="preset-dev" type="button" class="btn">שרת פיתוח</button>
+        <button id="use-active-tab-btn" type="button" class="btn">קח מהלשונית הפתוחה</button>
         <button id="preset-local" type="button" class="btn">Localhost:3000</button>
-        <button id="save-url-btn" type="button" class="btn btn-primary">טען</button>
+        <button id="save-url-btn" type="button" class="btn btn-primary">שמור וטען</button>
+      </div>
+      <p class="hint">
+        טיפ: פתחו את אתר חברימ.ות (ב-GitHub Pages או בדומיין שלכם) ולחצו על &quot;קח מהלשונית
+        הפתוחה&quot; כדי לשמור את הכתובת אוטומטית.
+      </p>
+    </div>
+
+    <div id="empty-state" class="empty-state">
+      <div class="empty-card">
+        <h2>חיבור ראשון של התוסף</h2>
+        <p class="hint">
+          הזינו למעלה את כתובת האתר הפעיל של חברימ.ות (ב-GitHub Pages או בשרת שלכם), או עברו
+          ללשונית של האפליקציה ולחצו על הכפתור הבא:
+        </p>
+        <button id="empty-detect-btn" type="button" class="btn btn-primary">
+          זהה כתובת מהלשונית הפתוחה
+        </button>
       </div>
     </div>
 

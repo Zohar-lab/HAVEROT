@@ -20,6 +20,7 @@ import type {
   ExternalInsertMode,
 } from '../hooks/useExternalKeyboardBridge';
 import { reorderComposerTokens } from '../lib/composerSync';
+import { downloadConfiguredExtensionZip } from '../lib/extensionZipBuilder';
 import { LIMITS } from '../lib/validation';
 import type { CustomSymbolDoc, SymbolToken } from '../types';
 import { ComposerSentenceTray } from './ComposerSentenceTray';
@@ -202,15 +203,15 @@ export function ExternalKeyboardOverlay({
           </button>
 
           {!embedMode && !bridge.extensionConnected && (
-            <a
-              href="./haverimot-chrome-extension.zip"
-              download="haverimot-chrome-extension.zip"
+            <button
+              type="button"
+              onClick={downloadConfiguredExtensionZip}
               title="הורד תוסף Chrome ל-Meet ו-Docs"
               className="min-h-[34px] px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden min-[420px]:inline">תוסף Chrome</span>
-            </a>
+            </button>
           )}
 
           {onOpenAccessibility && (
@@ -326,14 +327,14 @@ export function ExternalKeyboardOverlay({
 
                 {!embedMode && (
                   <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                    <a
-                      href="./haverimot-chrome-extension.zip"
-                      download="haverimot-chrome-extension.zip"
-                      className="w-full min-h-[34px] px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    <button
+                      type="button"
+                      onClick={downloadConfiguredExtensionZip}
+                      className="w-full min-h-[34px] px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Download className="w-3.5 h-3.5 shrink-0" />
                       <span>הורד תוסף Chrome (.zip)</span>
-                    </a>
+                    </button>
                     <p className="text-[10px] text-slate-500 leading-snug">
                       חלצו את הקובץ, פתחו ב-Chrome את <code dir="ltr">chrome://extensions</code>,
                       הפעילו <strong>Developer mode</strong> ולחצו <strong>Load unpacked</strong>.

@@ -1,7 +1,4 @@
-const DEFAULT_SHARED_URL =
-  'https://ais-pre-ppk2owenrj4rbvbwtdxzrr-6430820713.europe-west2.run.app/?embed=keyboard';
-const DEV_URL =
-  'https://ais-dev-ppk2owenrj4rbvbwtdxzrr-6430820713.europe-west2.run.app/?embed=keyboard';
+const CONFIGURED_DEFAULT_URL = '__DEFAULT_APP_URL__';
 const LOCAL_URL = 'http://localhost:3000/?embed=keyboard';
 const STORAGE_KEY = 'haverimot_sidepanel_app_url';
 
@@ -9,10 +6,11 @@ const frame = document.getElementById('aac-frame');
 const statusEl = document.getElementById('ext-status');
 const settingsBtn = document.getElementById('toggle-settings-btn');
 const settingsPanel = document.getElementById('settings-panel');
+const emptyState = document.getElementById('empty-state');
 const urlInput = document.getElementById('app-url-input');
 const saveUrlBtn = document.getElementById('save-url-btn');
-const presetProdBtn = document.getElementById('preset-prod');
-const presetDevBtn = document.getElementById('preset-dev');
+const useActiveTabBtn = document.getElementById('use-active-tab-btn');
+const emptyDetectBtn = document.getElementById('empty-detect-btn');
 const presetLocalBtn = document.getElementById('preset-local');
 
 function setStatus(text, tone = '') {
@@ -21,27 +19,75 @@ function setStatus(text, tone = '') {
   statusEl.className = `status ${tone}`.trim();
 }
 
+function getBakedDefaultUrl() {
+  if (
+    CONFIGURED_DEFAULT_URL &&
+    !CONFIGURED_DEFAULT_URL.includes('__DEFAULT_APP_URL') &&
+    /^https?:\/\//i.test(CONFIGURED_DEFAULT_URL)
+  ) {
+    return CONFIGURED_DEFAULT_URL;
+  }
+  return '';
+}
+
+function isStudioPreviewHost(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    return /^ais-(dev|pre)-/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function normalizeEmbedUrl(raw) {
   const trimmed = (raw || '').trim();
-  if (!trimmed) return DEFAULT_SHARED_URL;
+  if (!trimmed) return '';
   try {
     const parsed = new URL(trimmed);
-    if (!parsed.searchParams.has('embed')) {
-      parsed.searchParams.set('embed', 'keyboard');
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return '';
     }
+    parsed.searchParams.set('embed', 'keyboard');
     return parsed.toString();
   } catch {
-    return DEFAULT_SHARED_URL;
+    return '';
   }
 }
 
 function loadFrameUrl(targetUrl) {
   const normalized = normalizeEmbedUrl(targetUrl);
-  if (urlInput) urlInput.value = normalized;
+  if (urlInput && normalized) urlInput.value = normalized;
+
+  if (!normalized) {
+    if (frame) {
+      frame.classList.remove('ready');
+      frame.removeAttribute('src');
+    }
+    if (emptyState) emptyState.classList.add('open');
+    if (settingsPanel) settingsPanel.classList.add('open');
+    setStatus('נדרשת כתובת האפליקציה (GitHub Pages)', 'warn');
+    return;
+  }
+
+  if (emptyState) emptyState.classList.remove('open');
   if (frame) {
+    frame.classList.add('ready');
     frame.src = normalized;
   }
   setStatus('טוען לוח מקלדת...');
+}
+
+function saveAndLoadUrl(rawUrl) {
+  const nextUrl = normalizeEmbedUrl(rawUrl);
+  if (!nextUrl) {
+    setStatus('כתובת לא תקינה — נדרשת כתובת http/https מלאה', 'warn');
+    return;
+  }
+  if (chrome.storage && chrome.storage.local) {
+    chrome.storage.local.set({ [STORAGE_KEY]: nextUrl });
+  }
+  loadFrameUrl(nextUrl);
+  if (settingsPanel) settingsPanel.classList.remove('open');
 }
 
 function notifyFrameReady() {
@@ -53,17 +99,51 @@ function notifyFrameReady() {
   }
 }
 
+async function detectUrlFromActiveTab() {
+  if (!chrome.tabs || !chrome.tabs.query) return;
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  const activeTab = tabs && tabs[0];
+  const tabUrl = activeTab && activeTab.url ? activeTab.url : '';
+  if (!tabUrl || !/^https?:\/\//i.test(tabUrl)) {
+    setStatus('עברו ללשונית שבה פתוח האתר חברימ.ות ונסו שוב', 'warn');
+    return;
+  }
+  if (isStudioPreviewHost(tabUrl)) {
+    setStatus('זו כתובת תצוגה זמנית של AI Studio — פתחו את האתר ב-GitHub Pages או הזינו את כתובתו למעלה', 'warn');
+    if (settingsPanel) settingsPanel.classList.add('open');
+    return;
+  }
+  if (
+    tabUrl.includes('meet.google.com') ||
+    tabUrl.includes('docs.google.com')
+  ) {
+    setStatus('הלשונית הנוכחית היא Meet/Docs — עברו ללשונית של האפליקציה או הדביקו כתובת', 'warn');
+    return;
+  }
+  try {
+    const parsed = new URL(tabUrl);
+    const cleanBase = `${parsed.origin}${parsed.pathname}`;
+    if (urlInput) urlInput.value = normalizeEmbedUrl(cleanBase);
+    saveAndLoadUrl(cleanBase);
+  } catch {
+    setStatus('לא ניתן היה לקרוא את כתובת הלשונית', 'warn');
+  }
+}
+
 if (chrome.storage && chrome.storage.local) {
   chrome.storage.local.get([STORAGE_KEY], (res) => {
-    const saved = res && res[STORAGE_KEY] ? res[STORAGE_KEY] : DEFAULT_SHARED_URL;
-    loadFrameUrl(saved);
+    const rawSaved = res && typeof res[STORAGE_KEY] === 'string' ? res[STORAGE_KEY] : '';
+    const saved = rawSaved && !isStudioPreviewHost(rawSaved) ? rawSaved : '';
+    const initial = saved || getBakedDefaultUrl();
+    loadFrameUrl(initial);
   });
 } else {
-  loadFrameUrl(DEFAULT_SHARED_URL);
+  loadFrameUrl(getBakedDefaultUrl());
 }
 
 if (frame) {
   frame.addEventListener('load', () => {
+    if (!frame.getAttribute('src')) return;
     notifyFrameReady();
     setStatus('מחובר לתוסף Chrome', 'ok');
   });
@@ -75,16 +155,18 @@ if (settingsBtn && settingsPanel) {
   });
 }
 
-if (presetProdBtn && urlInput) {
-  presetProdBtn.addEventListener('click', () => {
-    urlInput.value = DEFAULT_SHARED_URL;
+if (useActiveTabBtn) {
+  useActiveTabBtn.addEventListener('click', () => {
+    void detectUrlFromActiveTab();
   });
 }
-if (presetDevBtn && urlInput) {
-  presetDevBtn.addEventListener('click', () => {
-    urlInput.value = DEV_URL;
+
+if (emptyDetectBtn) {
+  emptyDetectBtn.addEventListener('click', () => {
+    void detectUrlFromActiveTab();
   });
 }
+
 if (presetLocalBtn && urlInput) {
   presetLocalBtn.addEventListener('click', () => {
     urlInput.value = LOCAL_URL;
@@ -93,12 +175,7 @@ if (presetLocalBtn && urlInput) {
 
 if (saveUrlBtn && urlInput) {
   saveUrlBtn.addEventListener('click', () => {
-    const nextUrl = normalizeEmbedUrl(urlInput.value);
-    if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.set({ [STORAGE_KEY]: nextUrl });
-    }
-    loadFrameUrl(nextUrl);
-    if (settingsPanel) settingsPanel.classList.remove('open');
+    saveAndLoadUrl(urlInput.value);
   });
 }
 
