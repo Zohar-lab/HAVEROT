@@ -689,7 +689,9 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
     return codeData.roomId;
   } catch (error) {
     const msg = error instanceof Error ? error.message.toLowerCase() : '';
-    const errCode = (error as { code?: string })?.code || '';
+    const errCode = (error as { code?: string })?.code || 'unknown';
+    const rawEmailVerified = auth.currentUser?.emailVerified;
+    const rawMessage = error instanceof Error ? error.message : String(error);
     console.error('joinLanPairingRoom failed:', {
       code,
       roomId: codeData.roomId,
@@ -697,16 +699,16 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
       meUid: me.uid,
       meDomain: me.domain,
       codeDomain: codeData.domain,
-      emailVerified: auth.currentUser?.emailVerified,
+      emailVerified: rawEmailVerified,
       errCode,
-      message: error instanceof Error ? error.message : String(error),
+      message: rawMessage,
     });
     if (errCode === 'permission-denied' || msg.includes('permission')) {
       if (auth.currentUser && !auth.currentUser.emailVerified) {
         throw new Error('כתובת האימייל שלך אינה מאומתת. נא להתנתק ולהתחבר מחדש דרך Google.');
       }
       throw new Error(
-        'לא ניתן להצטרף לחדר עם קוד זה כרגע (ייתכן שהחדר כבר מלא ב-2 משתתפים, שנסגר, או שקוד החדר שייך לחדר ישן/ממתין). בקשו מהמורה לפתוח קוד חדר חדש ונסו שוב.',
+        `ההצטרפות נדחתה (${errCode} · חשבון: ${me.domain} · קוד: ${codeData.domain} · ${code}). ייתכן שהחדר כבר מלא ב-2 משתתפים, נסגר, או ממתין לאישור. אם החדר פתוח וממתין לחבר, שלחו צילום מסך של הודעה זו לבדיקה.`,
       );
     }
     handleFirestoreError(error, OperationType.UPDATE, `rooms/${codeData.roomId}`);

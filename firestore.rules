@@ -1103,10 +1103,10 @@ service cloud.firestore {
             && incoming().lastMessageSenderId == ''
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastMessageText', 'lastMessageSenderId', 'updatedAt'])
           )
-          // Action 3: Same-domain peer joins an APPROVED open LAN pairing room (status == 'waiting')
+          // Action 3: Same-domain peer joins an open 1-participant LAN pairing room (waiting or active)
           || (
             existing().type == 'lan_pair'
-            && existing().status == 'waiting'
+            && existing().status in ['waiting', 'active']
             && existing().participantIds.size() == 1
             && !(request.auth.uid in existing().participantIds)
             && incoming().participantIds.size() == 2
@@ -1168,7 +1168,7 @@ service cloud.firestore {
           && isSameTenant(incoming().domain)
           && incoming().joinedAt == request.time
           && incoming().lastReadAt == request.time
-          && isRoomSameTenant(getAfter(/databases/$(database)/documents/rooms/$(roomId)).data)
+          && (isSuperAdmin() || isRoomSameTenant(getAfter(/databases/$(database)/documents/rooms/$(roomId)).data))
           && (
             (
               getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.type == 'direct'
