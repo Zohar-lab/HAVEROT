@@ -140,11 +140,11 @@ export function downloadConfiguredExtensionZip(): void {
     );
 
     const blob = createStoredZipBlob([
-      { name: 'chrome-extension/manifest.json', data: encoder.encode(manifestRaw) },
-      { name: 'chrome-extension/background.js', data: encoder.encode(backgroundRaw) },
-      { name: 'chrome-extension/sidepanel.html', data: encoder.encode(sidepanelHtmlRaw) },
-      { name: 'chrome-extension/sidepanel.js', data: encoder.encode(configuredSidepanelJs) },
-      { name: 'chrome-extension/content-script.js', data: encoder.encode(contentScriptRaw) },
+      { name: 'manifest.json', data: encoder.encode(manifestRaw) },
+      { name: 'background.js', data: encoder.encode(backgroundRaw) },
+      { name: 'sidepanel.html', data: encoder.encode(sidepanelHtmlRaw) },
+      { name: 'sidepanel.js', data: encoder.encode(configuredSidepanelJs) },
+      { name: 'content-script.js', data: encoder.encode(contentScriptRaw) },
     ]);
 
     const url = URL.createObjectURL(blob);
