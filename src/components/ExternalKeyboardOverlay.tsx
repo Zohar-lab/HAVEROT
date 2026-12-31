@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Check,
   ClipboardCheck,
+  Copy,
+  Crosshair,
   Delete,
   Download,
   Keyboard,
+  Mic,
+  MicOff,
   PlugZap,
   Send,
   Settings2,
@@ -35,19 +47,34 @@ export interface ExternalKeyboardBridgeController {
   insertMode: ExternalInsertMode;
   meetAutoSend: boolean;
   extensionConnected: boolean;
+  externalHostConnected: boolean;
+  inPageTargetLabel: string;
+  pickingInPageTarget: boolean;
   lastDispatchedText: string;
   lastDispatchStatus: ExternalDispatchStatus;
   statusLabel: string;
   setAutoCopyOnSymbolSelect: (next: boolean) => void;
   setInsertMode: (next: ExternalInsertMode) => void;
   setMeetAutoSend: (next: boolean) => void;
+  requestFieldPicker: () => void;
+  clearInPageTarget: () => void;
   closeFloatingKeyboard: () => void;
   sendToKeyboard: (rawText: string, overrideMode?: ExternalInsertMode) => Promise<boolean>;
+}
+
+export interface VoiceTypingController {
+  supported: boolean;
+  listening: boolean;
+  interimText: string;
+  voiceError: string | null;
+  toggleListening: () => void;
+  clearVoiceError: () => void;
 }
 
 interface ExternalKeyboardOverlayProps {
   embedMode?: boolean;
   bridge: ExternalKeyboardBridgeController;
+  voiceTyping?: VoiceTypingController;
   composerTokens: SymbolToken[];
   manualText: string;
   syncedTextInputValue: string;
@@ -64,6 +91,7 @@ interface ExternalKeyboardOverlayProps {
   onClearDraft: () => void;
   onReorderTokens: (nextTokens: SymbolToken[]) => void;
   onRemoveToken: (index: number) => void;
+  onCopyCurrentPhrase: () => Promise<boolean> | boolean;
   onSendCurrentPhrase: () => void;
   onOpenAccessibility?: () => void;
 }
@@ -71,6 +99,7 @@ interface ExternalKeyboardOverlayProps {
 export function ExternalKeyboardOverlay({
   embedMode = false,
   bridge,
+  voiceTyping,
   composerTokens,
   manualText,
   syncedTextInputValue,
@@ -87,15 +116,47 @@ export function ExternalKeyboardOverlay({
   onClearDraft,
   onReorderTokens,
   onRemoveToken,
+  onCopyCurrentPhrase,
   onSendCurrentPhrase,
   onOpenAccessibility,
 }: ExternalKeyboardOverlayProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickCopied, setQuickCopied] = useState(false);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  }>({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
   const inputRef = useRef<HTMLInputElement | null>(null);
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
 
   const hasDraft = composerTokens.length > 0 || manualText.trim().length > 0;
-  const activeOwnerDoc = bridge.pipWindow?.document ?? (typeof document !== 'undefined' ? document : null);
+  const activeOwnerDoc =
+    bridge.pipWindow?.document ?? (typeof document !== 'undefined' ? document : null);
+  const isConnectedTarget =
+    bridge.extensionConnected ||
+    bridge.externalHostConnected ||
+    (bridge.floatingMode === 'in-page' && Boolean(bridge.inPageTargetLabel));
+  const showFieldPickerBtn =
+    bridge.extensionConnected || (!embedMode && bridge.floatingMode === 'in-page');
+
+  useEffect(() => {
+    if (!bridge.floatingOpen) {
+      setDragOffset({ x: 0, y: 0 });
+    }
+  }, [bridge.floatingOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!settingsOpen || !activeOwnerDoc) return undefined;
@@ -119,6 +180,33 @@ export function ExternalKeyboardOverlay({
     return null;
   }
 
+  const handleHeaderPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    if (embedMode || bridge.floatingMode !== 'in-page') return;
+    if ((e.target as HTMLElement).closest('button, input, select')) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: dragOffset.x,
+      originY: dragOffset.y,
+    };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+
+  const handleHeaderPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!dragStateRef.current.active) return;
+    const dx = e.clientX - dragStateRef.current.startX;
+    const dy = e.clientY - dragStateRef.current.startY;
+    setDragOffset({
+      x: dragStateRef.current.originX + dx,
+      y: dragStateRef.current.originY + dy,
+    });
+  };
+
+  const handleHeaderPointerUp = () => {
+    dragStateRef.current.active = false;
+  };
+
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSendCurrentPhrase();
@@ -131,9 +219,27 @@ export function ExternalKeyboardOverlay({
     }
   };
 
+  const handleQuickCopyClick = async () => {
+    const ok = await onCopyCurrentPhrase();
+    if (!ok) return;
+    setQuickCopied(true);
+    if (copyFeedbackTimerRef.current !== null) {
+      window.clearTimeout(copyFeedbackTimerRef.current);
+    }
+    copyFeedbackTimerRef.current = window.setTimeout(() => {
+      setQuickCopied(false);
+    }, 1800);
+  };
+
   const content = (
     <div
       dir="rtl"
+      data-haverimot-keyboard-overlay="true"
+      style={
+        !embedMode && bridge.floatingMode === 'in-page'
+          ? { transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)` }
+          : undefined
+      }
       className={`${
         embedMode || bridge.floatingMode === 'pip'
           ? 'h-full w-full flex flex-col bg-[#f6f8fb] overflow-hidden'
@@ -141,21 +247,30 @@ export function ExternalKeyboardOverlay({
       }`}
     >
       {/* Slim Top Control Header */}
-      <header className="px-2.5 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+      <header
+        onPointerDown={handleHeaderPointerDown}
+        onPointerMove={handleHeaderPointerMove}
+        onPointerUp={handleHeaderPointerUp}
+        onPointerCancel={handleHeaderPointerUp}
+        className={`px-2.5 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 ${
+          !embedMode && bridge.floatingMode === 'in-page' ? 'cursor-grab active:cursor-grabbing' : ''
+        }`}
+      >
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-              bridge.extensionConnected
+              isConnectedTarget
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                : bridge.lastDispatchStatus === 'copied'
+                : bridge.lastDispatchStatus === 'copied' || bridge.lastDispatchStatus === 'injected'
                   ? 'bg-blue-50 text-blue-700 border border-blue-200'
                   : 'bg-slate-100 text-slate-700'
             }`}
             aria-hidden="true"
           >
-            {bridge.extensionConnected ? (
+            {isConnectedTarget ? (
               <PlugZap className="w-4 h-4" />
-            ) : bridge.lastDispatchStatus === 'copied' ? (
+            ) : bridge.lastDispatchStatus === 'copied' ||
+              bridge.lastDispatchStatus === 'injected' ? (
               <ClipboardCheck className="w-4 h-4" />
             ) : (
               <Keyboard className="w-4 h-4" />
@@ -163,16 +278,18 @@ export function ExternalKeyboardOverlay({
           </span>
           <div className="min-w-0">
             <div className="text-xs font-bold text-slate-900 truncate">
-              מקלדת ל-Meet / Docs
+              מקלדת לכל חלון טקסט
             </div>
             <div
               className={`text-[11px] font-semibold truncate ${
-                bridge.extensionConnected
+                isConnectedTarget
                   ? 'text-emerald-700'
-                  : bridge.lastDispatchStatus === 'copied'
+                  : bridge.lastDispatchStatus === 'copied' ||
+                      bridge.lastDispatchStatus === 'injected'
                     ? 'text-blue-700'
                     : 'text-slate-500'
               }`}
+              title={bridge.statusLabel}
             >
               {bridge.statusLabel}
             </div>
@@ -180,6 +297,23 @@ export function ExternalKeyboardOverlay({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {showFieldPickerBtn && (
+            <button
+              type="button"
+              onClick={bridge.requestFieldPicker}
+              aria-pressed={bridge.pickingInPageTarget}
+              title="בחר חלון או שדה טקסט בדף"
+              className={`min-h-[34px] px-2 rounded-lg border inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                bridge.pickingInPageTarget
+                  ? 'bg-blue-600 border-blue-600 text-white'
+                  : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-800'
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden min-[440px]:inline">בחר שדה</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onToggleSpeech}
@@ -197,7 +331,7 @@ export function ExternalKeyboardOverlay({
             ) : (
               <VolumeX className="w-3.5 h-3.5 shrink-0" />
             )}
-            <span className="hidden min-[380px]:inline">
+            <span className="hidden min-[420px]:inline">
               {speechEnabled ? 'הקראה' : 'מושתק'}
             </span>
           </button>
@@ -206,11 +340,11 @@ export function ExternalKeyboardOverlay({
             <button
               type="button"
               onClick={downloadConfiguredExtensionZip}
-              title="הורד תוסף Chrome ל-Meet ו-Docs"
+              title="הורד תוסף Chrome לחיבור ישיר לכל חלון טקסט בדפדפן"
               className="min-h-[34px] px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden min-[420px]:inline">תוסף Chrome</span>
+              <span className="hidden min-[460px]:inline">תוסף לכל אתר</span>
             </button>
           )}
 
@@ -247,9 +381,9 @@ export function ExternalKeyboardOverlay({
                 dir="rtl"
                 role="dialog"
                 aria-label="הגדרות מקלדת חיצונית"
-                className="absolute left-0 top-[calc(100%+6px)] w-64 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2.5 z-50 text-right"
+                className="absolute left-0 top-[calc(100%+6px)] w-68 bg-white border border-slate-200 rounded-xl shadow-xl p-3 space-y-2.5 z-50 text-right"
               >
-                <div className="text-xs font-bold text-slate-900">הגדרות הכנסה ל-Meet / Docs</div>
+                <div className="text-xs font-bold text-slate-900">הגדרות הכנסה לכל חלון טקסט</div>
 
                 <button
                   type="button"
@@ -282,7 +416,7 @@ export function ExternalKeyboardOverlay({
                   className="w-full flex items-center justify-between gap-2 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-right cursor-pointer"
                 >
                   <span className="text-[11px] font-semibold text-slate-800">
-                    שליחה אוטומטית בצ&apos;אט של Google Meet
+                    שליחה אוטומטית עם Enter בסיום (צ&apos;אטים / Meet)
                   </span>
                   <span
                     className={`w-8 h-4.5 rounded-full p-0.5 flex items-center shrink-0 transition-colors ${
@@ -297,7 +431,7 @@ export function ExternalKeyboardOverlay({
 
                 <div className="space-y-1">
                   <span className="text-[11px] font-semibold text-slate-600 block">
-                    אופן הכנסת טקסט לשדה
+                    אופן הכנסת טקסט לשדה היעד
                   </span>
                   <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded-lg">
                     <button
@@ -320,10 +454,20 @@ export function ExternalKeyboardOverlay({
                           : 'text-slate-600'
                       }`}
                     >
-                      הוסף לקיים
+                      הוסף לסמן / לקיים
                     </button>
                   </div>
                 </div>
+
+                {!embedMode && bridge.floatingMode === 'in-page' && bridge.inPageTargetLabel && (
+                  <button
+                    type="button"
+                    onClick={bridge.clearInPageTarget}
+                    className="w-full py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                  >
+                    נתק הצמדה מהשדה הנוכחי ({bridge.inPageTargetLabel})
+                  </button>
+                )}
 
                 {!embedMode && (
                   <div className="pt-2 border-t border-slate-100 space-y-1.5">
@@ -333,11 +477,11 @@ export function ExternalKeyboardOverlay({
                       className="w-full min-h-[34px] px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span>הורד תוסף Chrome (.zip)</span>
+                      <span>הורד תוסף Chrome לכל אתר (.zip)</span>
                     </button>
                     <p className="text-[10px] text-slate-500 leading-snug">
-                      חלצו את הקובץ, פתחו ב-Chrome את <code dir="ltr">chrome://extensions</code>,
-                      הפעילו <strong>Developer mode</strong> ולחצו <strong>Load unpacked</strong>.
+                      מתחבר ישירות לכל חלון טקסט בכל אתר (Gmail, WhatsApp Web, Meet, Docs, טפסים ועוד).
+                      חלצו וטענו ב-<code dir="ltr">chrome://extensions</code> עם <strong>Load unpacked</strong>.
                     </p>
                   </div>
                 )}
@@ -359,33 +503,130 @@ export function ExternalKeyboardOverlay({
         </div>
       </header>
 
-      {/* Compact Composer Strip + "שלח למקלדת" */}
+      {bridge.pickingInPageTarget && (
+        <div className="px-3 py-1.5 bg-blue-600 text-white text-[11px] font-bold flex items-center justify-between gap-2 shrink-0">
+          <span>לחצו כעת על כל שדה או תיבת טקסט בדף כדי לחבר אליו את המקלדת</span>
+          <button
+            type="button"
+            onClick={bridge.requestFieldPicker}
+            className="px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white text-[10px] cursor-pointer"
+          >
+            ביטול
+          </button>
+        </div>
+      )}
+
+      {/* Compact Composer Strip + Quick Copy + Optional Voice Typing Mic */}
       <form
         onSubmit={handleFormSubmit}
         className="p-2 bg-white border-b border-slate-200 space-y-1.5 shrink-0"
       >
-        <ComposerSentenceTray
-          compact
-          tokens={composerTokens}
-          useNiqqud={effectiveNiqqud}
-          niqqudLookup={niqqudLookup}
-          emptyPlaceholder="בחרו סמלים או הקלידו לשידור ל-Meet / Docs..."
-          onReorder={(from, to) =>
-            onReorderTokens(reorderComposerTokens(composerTokens, from, to))
-          }
-          onRemove={onRemoveToken}
-          onSpeakToken={(word) => onPreviewSpeak(word)}
-          inlineInput={{
-            id: embedMode ? 'embed-kb-input' : 'floating-kb-input',
-            inputRef,
-            value: syncedTextInputValue,
-            maxLength: LIMITS.MESSAGE_TEXT_MAX,
-            placeholder: 'הקלידו מילה חופשית...',
-            ariaLabel: 'משפט לשליחה למקלדת החיצונית',
-            onChange: onSyncedInputChange,
-            onKeyDown: handleInputKeyDown,
-          }}
-        />
+        <div className="flex items-stretch gap-1.5">
+          <div className="flex-1 min-w-0">
+            <ComposerSentenceTray
+              compact
+              tokens={composerTokens}
+              useNiqqud={effectiveNiqqud}
+              niqqudLookup={niqqudLookup}
+              emptyPlaceholder="בחרו סמלים או הקלידו לשידור לכל חלון טקסט..."
+              onReorder={(from, to) =>
+                onReorderTokens(reorderComposerTokens(composerTokens, from, to))
+              }
+              onRemove={onRemoveToken}
+              onSpeakToken={(word) => onPreviewSpeak(word)}
+              inlineInput={{
+                id: embedMode ? 'embed-kb-input' : 'floating-kb-input',
+                inputRef,
+                value: syncedTextInputValue,
+                maxLength: LIMITS.MESSAGE_TEXT_MAX,
+                placeholder: 'הקלידו מילה חופשית...',
+                ariaLabel: 'משפט לשליחה לחלון הטקסט החיצוני',
+                onChange: onSyncedInputChange,
+                onKeyDown: handleInputKeyDown,
+              }}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleQuickCopyClick()}
+            disabled={!hasDraft}
+            aria-label="העתק טקסט מהחלון ללוח"
+            title="העתק טקסט במהירות"
+            className={`min-h-[46px] px-2.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default ${
+              quickCopied
+                ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                : 'bg-slate-50 hover:bg-blue-50 border-slate-300/90 hover:border-blue-300 text-slate-800'
+            }`}
+          >
+            {quickCopied ? (
+              <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+            ) : (
+              <Copy className="w-4 h-4 shrink-0" />
+            )}
+            <span className="hidden min-[340px]:inline">
+              {quickCopied ? 'הועתק' : 'העתק'}
+            </span>
+          </button>
+
+          {voiceTyping?.supported && (
+            <button
+              type="button"
+              onClick={voiceTyping.toggleListening}
+              aria-pressed={voiceTyping.listening}
+              aria-label={voiceTyping.listening ? 'עצור הקלדה קולית' : 'התחל הקלדה קולית'}
+              title={voiceTyping.listening ? 'עצור הקלדה קולית' : 'הקלדה קולית במיקרופון'}
+              className={`min-h-[46px] w-[46px] rounded-xl border inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                voiceTyping.listening
+                  ? 'bg-rose-600 border-rose-600 text-white animate-pulse shadow-xs'
+                  : 'bg-slate-50 hover:bg-blue-50 border-slate-300/90 hover:border-blue-300 text-slate-700 hover:text-blue-700'
+              }`}
+            >
+              {voiceTyping.listening ? (
+                <MicOff className="w-4 h-4 shrink-0" />
+              ) : (
+                <Mic className="w-4 h-4 shrink-0" />
+              )}
+            </button>
+          )}
+        </div>
+
+        {voiceTyping?.listening && (
+          <div className="px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-[11px] font-semibold flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping shrink-0" />
+              <span className="truncate">
+                {voiceTyping.interimText
+                  ? `מזהה דיבור: ${voiceTyping.interimText}`
+                  : 'מאזין בעברית... דברו כעת'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={voiceTyping.toggleListening}
+              className="px-2 py-0.5 rounded-md bg-white border border-rose-200 text-rose-700 text-[10px] font-bold shrink-0 cursor-pointer"
+            >
+              עצור
+            </button>
+          </div>
+        )}
+
+        {voiceTyping?.voiceError && (
+          <div
+            role="alert"
+            className="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-[11px] font-semibold flex items-center justify-between gap-2"
+          >
+            <span className="leading-snug">{voiceTyping.voiceError}</span>
+            <button
+              type="button"
+              onClick={voiceTyping.clearVoiceError}
+              aria-label="סגור התראת הקלדה קולית"
+              className="text-amber-700 shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5">
           <button
@@ -394,7 +635,13 @@ export function ExternalKeyboardOverlay({
             className="flex-1 min-h-[38px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors shadow-xs"
           >
             <Send className="w-3.5 h-3.5 shrink-0" />
-            <span>שלח למקלדת</span>
+            <span>
+              {bridge.extensionConnected
+                ? 'הכנס לחלון הטקסט'
+                : bridge.floatingMode === 'in-page' && bridge.inPageTargetLabel
+                  ? `הכנס אל ${bridge.inPageTargetLabel}`
+                  : 'שלח / העתק לחלון טקסט'}
+            </span>
           </button>
 
           <button

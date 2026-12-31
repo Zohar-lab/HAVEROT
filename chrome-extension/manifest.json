@@ -1,18 +1,19 @@
 {
   "manifest_version": 3,
-  "name": "חברימ.ות — מקלדת תת״ח ל-Meet ו-Docs",
-  "version": "1.0.0",
-  "description": "מקלדת תקשורת חליפית בעברית להזרקת טקסט ממצב האימון ישירות ל-Google Meet, Google Docs ואתרים חיצוניים.",
+  "name": "חברימ.ות — מקלדת תת״ח לכל חלון טקסט",
+  "version": "1.1.0",
+  "description": "מקלדת תקשורת חליפית בעברית החוצה חלונות: חיבור והזרקה ישירה של סמלים וטקסט לכל שדה או חלון טקסט בדפדפן.",
   "permissions": [
     "activeTab",
+    "tabs",
     "sidePanel",
     "clipboardWrite",
     "storage",
     "scripting"
   ],
   "host_permissions": [
-    "https://meet.google.com/*",
-    "https://docs.google.com/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "action": {
     "default_title": "פתח מקלדת חברימ.ות"
@@ -26,9 +27,10 @@
   "content_scripts": [
     {
       "matches": [
-        "https://meet.google.com/*",
-        "https://docs.google.com/*"
+        "https://*/*",
+        "http://*/*"
       ],
+      "all_frames": true,
       "js": [
         "content-script.js"
       ],

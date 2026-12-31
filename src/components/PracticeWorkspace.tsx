@@ -18,6 +18,8 @@ import {
   LogIn,
   LogOut,
   MessageSquare,
+  Mic,
+  MicOff,
   MoreVertical,
   PanelRightClose,
   PenLine,
@@ -47,6 +49,7 @@ import {
 import { useDeviceProfile } from '../hooks/useDeviceProfile';
 import { useExternalKeyboardBridge } from '../hooks/useExternalKeyboardBridge';
 import { useHebrewSpeech } from '../hooks/useHebrewSpeech';
+import { useVoiceTyping } from '../hooks/useVoiceTyping';
 import {
   buildNiqqudLookup,
   formatSyncedTextInputValue,
@@ -183,8 +186,23 @@ export function PracticeWorkspace({
     manualText: string;
   } | null>(null);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
+  const manualTextRef = useRef(manualText);
+  manualTextRef.current = manualText;
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
   const composerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const handleVoiceTranscript = useCallback((spoken: string) => {
+    const clean = spoken.trim();
+    if (!clean) return;
+    const prevManual = manualTextRef.current.trimEnd();
+    const nextManual = prevManual
+      ? `${prevManual} ${clean}`.slice(0, LIMITS.MESSAGE_TEXT_MAX)
+      : clean.slice(0, LIMITS.MESSAGE_TEXT_MAX);
+    manualTextRef.current = nextManual;
+    setManualText(nextManual);
+  }, []);
+
+  const voiceTyping = useVoiceTyping({ onTranscript: handleVoiceTranscript });
 
   const [a11yOpen, setA11yOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -404,13 +422,30 @@ export function PracticeWorkspace({
     if (ok) {
       showToast(
         keyboardBridge.extensionConnected
-          ? 'נשלח ישירות לתוסף Chrome'
-          : 'הועתק ללוח – הדבק עם Ctrl+V',
+          ? 'נשלח ישירות לחלון הטקסט'
+          : keyboardBridge.floatingMode === 'in-page' && keyboardBridge.inPageTargetLabel
+            ? 'הוכנס לשדה הטקסט בדף והועתק ללוח'
+            : 'הועתק ללוח – הדביקו בכל חלון טקסט (Ctrl+V)',
       );
     } else {
       showToast('הדפדפן חסם גישה ללוח — בדקו הרשאות');
     }
   }, [buildDraftPhrase, composerTokens, keyboardBridge, manualText, showToast, speak]);
+
+  const handleCopyExternalKeyboardPhrase = useCallback(async (): Promise<boolean> => {
+    const phrase = buildDraftPhrase(composerTokens, manualText);
+    if (!phrase) {
+      showToast('אין טקסט להעתקה');
+      return false;
+    }
+    const ok = await keyboardBridge.copyTextToClipboard(phrase);
+    if (ok) {
+      showToast('הטקסט הועתק ללוח');
+    } else {
+      showToast('הדפדפן חסם גישה ללוח — בדקו הרשאות');
+    }
+    return ok;
+  }, [buildDraftPhrase, composerTokens, keyboardBridge, manualText, showToast]);
 
   const handleSpeakDraft = () => {
     const trimmed = manualText.trim();
@@ -564,6 +599,7 @@ export function PracticeWorkspace({
         <ExternalKeyboardOverlay
           embedMode
           bridge={keyboardBridge}
+          voiceTyping={voiceTyping}
           composerTokens={composerTokens}
           manualText={manualText}
           syncedTextInputValue={syncedTextInputValue}
@@ -588,6 +624,7 @@ export function PracticeWorkspace({
           onRemoveToken={(idx) =>
             setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
           }
+          onCopyCurrentPhrase={handleCopyExternalKeyboardPhrase}
           onSendCurrentPhrase={() => void handleSendToExternalKeyboard()}
           onOpenAccessibility={() => setA11yOpen(true)}
         />
@@ -709,16 +746,16 @@ export function PracticeWorkspace({
               type="button"
               onClick={keyboardBridge.toggleFloatingKeyboard}
               aria-pressed={keyboardBridge.floatingOpen}
-              aria-label="מצב מקלדת ל-Meet / Docs"
-              title={`מצב מקלדת ל-Meet / Docs (${keyboardBridge.statusLabel})`}
-              className={`hidden md:inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              aria-label="מקלדת וירטואלית לכל חלון טקסט"
+              title={`מקלדת לכל חלון טקסט (${keyboardBridge.statusLabel})`}
+              className={`hidden sm:inline-flex items-center justify-center gap-1.5 min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 keyboardBridge.floatingOpen
                   ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
                   : 'bg-white hover:bg-blue-50 border-slate-200 hover:border-blue-200 text-slate-800'
               }`}
             >
               <KeyboardIcon className="w-3.5 h-3.5 shrink-0" />
-              <span>מצב מקלדת ל-Meet / Docs</span>
+              <span>מקלדת לכל חלון</span>
             </button>
 
             <button
@@ -849,7 +886,7 @@ export function PracticeWorkspace({
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
                         <KeyboardIcon className="w-4 h-4 text-blue-600 shrink-0" />
-                        <span className="truncate">מצב מקלדת ל-Meet / Docs</span>
+                        <span className="truncate">מקלדת לכל חלון טקסט</span>
                       </span>
                       <span className="text-[10px] font-bold text-blue-700 shrink-0">
                         {keyboardBridge.floatingOpen ? 'פתוח' : 'הפעל'}
@@ -1273,6 +1310,27 @@ export function PracticeWorkspace({
                   </button>
                 )}
 
+                {voiceTyping.supported && (
+                  <button
+                    type="button"
+                    onClick={voiceTyping.toggleListening}
+                    aria-pressed={voiceTyping.listening}
+                    aria-label={voiceTyping.listening ? 'עצור הקלדה קולית' : 'התחל הקלדה קולית'}
+                    title={voiceTyping.listening ? 'עצור הקלדה קולית' : 'הקלדה קולית במיקרופון'}
+                    className={`w-10 h-10 sm:w-[44px] sm:h-[44px] rounded-xl border flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
+                      voiceTyping.listening
+                        ? 'bg-rose-600 border-rose-600 text-white animate-pulse shadow-xs'
+                        : 'bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border-slate-200'
+                    }`}
+                  >
+                    {voiceTyping.listening ? (
+                      <MicOff className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Mic className="w-4 h-4 shrink-0" />
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleSpeakDraft}
@@ -1367,6 +1425,29 @@ export function PracticeWorkspace({
                 </div>
               </div>
             </div>
+
+            {(voiceTyping.listening || voiceTyping.voiceError) && !keyboardBridge.floatingOpen && (
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold bg-rose-50 border-rose-200 text-rose-900">
+                <span>
+                  {voiceTyping.voiceError
+                    ? voiceTyping.voiceError
+                    : voiceTyping.interimText
+                      ? `מזהה דיבור: ${voiceTyping.interimText}`
+                      : 'מאזין בעברית... דברו כעת'}
+                </span>
+                <button
+                  type="button"
+                  onClick={
+                    voiceTyping.voiceError
+                      ? voiceTyping.clearVoiceError
+                      : voiceTyping.toggleListening
+                  }
+                  className="px-2 py-0.5 rounded-md bg-white border border-rose-200 text-rose-700 text-[11px] font-bold cursor-pointer shrink-0"
+                >
+                  {voiceTyping.voiceError ? 'סגור' : 'עצור'}
+                </button>
+              </div>
+            )}
 
             {(hasDraftContent || showEmptySuggestions) && (
               <SentenceSuggestionBar
@@ -1509,6 +1590,7 @@ export function PracticeWorkspace({
 
       <ExternalKeyboardOverlay
         bridge={keyboardBridge}
+        voiceTyping={voiceTyping}
         composerTokens={composerTokens}
         manualText={manualText}
         syncedTextInputValue={syncedTextInputValue}
@@ -1533,6 +1615,7 @@ export function PracticeWorkspace({
         onRemoveToken={(idx) =>
           setComposerTokens((prev) => prev.filter((_, i) => i !== idx))
         }
+        onCopyCurrentPhrase={handleCopyExternalKeyboardPhrase}
         onSendCurrentPhrase={() => void handleSendToExternalKeyboard()}
         onOpenAccessibility={() => setA11yOpen(true)}
       />

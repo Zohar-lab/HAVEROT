@@ -330,3 +330,76 @@ export interface UserPresenceDoc {
   online: boolean;
   lastSeenAt?: Timestamp | null;
 }
+
+export interface ClassroomDoc {
+  classId: string;
+  name: string;
+  classCode: string;
+  teacherUid: string;
+  teacherName: string;
+  teacherHandle: string;
+  domain: AllowedDomain;
+  tenantDomain: string;
+  active: boolean;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export interface ClassCodeDoc {
+  code: string;
+  classId: string;
+  className: string;
+  teacherUid: string;
+  teacherName: string;
+  domain: AllowedDomain;
+  tenantDomain: string;
+  createdAt?: Timestamp | null;
+}
+
+export type ClassEnrollmentStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ClassEnrollmentDoc {
+  id: string;
+  classId: string;
+  className: string;
+  classCode: string;
+  teacherUid: string;
+  uid: string;
+  displayName: string;
+  orgHandle: string;
+  domain: AllowedDomain;
+  tenantDomain: string;
+  stationLabel: string;
+  status: ClassEnrollmentStatus;
+  reviewedBy: string;
+  requestedAt?: Timestamp | null;
+  reviewedAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type LoginLogEventType =
+  | 'app_signin'
+  | 'app_signout'
+  | 'class_join_request'
+  | 'class_approved'
+  | 'class_rejected'
+  | 'conversation_opened';
+
+export interface LoginLogDoc {
+  id: string;
+  eventType: LoginLogEventType;
+  actorUid: string;
+  actorName: string;
+  actorHandle: string;
+  actorRole: UserRole;
+  domain: AllowedDomain;
+  tenantDomain: string;
+  stationLabel: string;
+  classId: string;
+  className: string;
+  classCode: string;
+  targetUid: string;
+  targetName: string;
+  details: string;
+  createdAt?: Timestamp | null;
+}
