@@ -31,10 +31,10 @@ interface UseLanPeerResult {
 const CHANNEL_NAME = 'kesher-haifa-lan';
 
 /**
- * Global kill-switch for WebRTC P2P DataChannel connectivity.
- * Kept in code for future re-enablement; set to true to restore P2P.
+ * Global switch for WebRTC P2P DataChannel connectivity over the local network.
+ * Uses local host candidates only and falls back transparently to encrypted cloud messaging.
  */
-export const P2P_ENABLED = false;
+export const P2P_ENABLED = true;
 
 /**
  * Establishes a real WebRTC DataChannel directly over the local network (host ICE candidates only).

@@ -667,51 +667,68 @@ export async function joinLanPairingRoom(me: UserProfile, rawCode: string): Prom
     'user';
   const safeStationLabel = sanitizeText(me.stationLabel || '', LIMITS.STATION_LABEL_MAX);
 
+  const roomUpdatePayload = {
+    participantIds: [codeData.uid, me.uid],
+    status: 'active' as RoomStatus,
+    updatedAt: serverTimestamp(),
+  };
+  const memberCreatePayload = {
+    uid: me.uid,
+    displayName: safeDisplayName,
+    orgHandle: safeOrgHandle,
+    domain: me.domain,
+    stationLabel: safeStationLabel,
+    role: 'peer' as const,
+    joinedAt: serverTimestamp(),
+    lastReadAt: serverTimestamp(),
+  };
+
   try {
     const batch = writeBatch(db);
-    batch.update(roomRef, {
-      participantIds: [codeData.uid, me.uid],
-      status: 'active',
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(myMemberRef, {
-      uid: me.uid,
-      displayName: safeDisplayName,
-      orgHandle: safeOrgHandle,
-      domain: me.domain,
-      stationLabel: safeStationLabel,
-      role: 'peer',
-      joinedAt: serverTimestamp(),
-      lastReadAt: serverTimestamp(),
-    });
+    batch.update(roomRef, roomUpdatePayload);
+    batch.set(myMemberRef, memberCreatePayload);
     await batch.commit();
     recordSuccessfulUserAction(me.uid);
     return codeData.roomId;
-  } catch (error) {
-    const msg = error instanceof Error ? error.message.toLowerCase() : '';
-    const errCode = (error as { code?: string })?.code || 'unknown';
-    const rawEmailVerified = auth.currentUser?.emailVerified;
-    const rawMessage = error instanceof Error ? error.message : String(error);
-    console.error('joinLanPairingRoom failed:', {
-      code,
-      roomId: codeData.roomId,
-      ownerUid: codeData.uid,
-      meUid: me.uid,
-      meDomain: me.domain,
-      codeDomain: codeData.domain,
-      emailVerified: rawEmailVerified,
-      errCode,
-      message: rawMessage,
-    });
-    if (errCode === 'permission-denied' || msg.includes('permission')) {
+  } catch (batchError) {
+    const batchMsg = batchError instanceof Error ? batchError.message.toLowerCase() : '';
+    const batchCode = (batchError as { code?: string })?.code || 'unknown';
+
+    if (batchCode !== 'permission-denied' && !batchMsg.includes('permission')) {
+      handleFirestoreError(batchError, OperationType.UPDATE, `rooms/${codeData.roomId}`);
+    }
+
+    // Fallback to sequential commit to isolate whether room_update or member_create failed (and avoid any batch rule cycle).
+    let stage: 'room_update' | 'member_create' = 'room_update';
+    try {
+      await updateDoc(roomRef, roomUpdatePayload);
+      stage = 'member_create';
+      await setDoc(myMemberRef, memberCreatePayload);
+      recordSuccessfulUserAction(me.uid);
+      return codeData.roomId;
+    } catch (stepError) {
+      const errCode = (stepError as { code?: string })?.code || batchCode;
+      const rawMessage = stepError instanceof Error ? stepError.message : String(stepError);
+      console.error('joinLanPairingRoom failed:', {
+        stage,
+        code,
+        roomId: codeData.roomId,
+        ownerUid: codeData.uid,
+        meUid: me.uid,
+        meDomain: me.domain,
+        codeDomain: codeData.domain,
+        emailVerified: auth.currentUser?.emailVerified,
+        errCode,
+        message: rawMessage,
+      });
       if (auth.currentUser && !auth.currentUser.emailVerified) {
         throw new Error('כתובת האימייל שלך אינה מאומתת. נא להתנתק ולהתחבר מחדש דרך Google.');
       }
+      const stageLabel = stage === 'room_update' ? 'עדכון חדר' : 'הוספת משתתף';
       throw new Error(
-        `ההצטרפות נדחתה (${errCode} · חשבון: ${me.domain} · קוד: ${codeData.domain} · ${code}). ייתכן שהחדר כבר מלא ב-2 משתתפים, נסגר, או ממתין לאישור. אם החדר פתוח וממתין לחבר, שלחו צילום מסך של הודעה זו לבדיקה.`,
+        `ההצטרפות נדחתה (${stageLabel} · ${errCode} · חשבון: ${me.domain} · קוד: ${codeData.domain} · ${code}). ייתכן שהחדר כבר מלא ב-2 משתתפים, נסגר, או ממתין לאישור.`,
       );
     }
-    handleFirestoreError(error, OperationType.UPDATE, `rooms/${codeData.roomId}`);
   }
 }
 

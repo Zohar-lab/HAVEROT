@@ -1114,7 +1114,6 @@ service cloud.firestore {
             && request.auth.uid in incoming().participantIds
             && incoming().status == 'active'
             && incoming().diff(existing()).affectedKeys().hasOnly(['participantIds', 'status', 'updatedAt'])
-            && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
           )
           // Action 4: Room member updates latest message summary in an ACTIVE room
           || (
