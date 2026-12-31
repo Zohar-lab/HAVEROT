@@ -6,10 +6,13 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Copy,
   Loader2,
+  MessageSquare,
   MessageSquareText,
   Phone,
   Plus,
+  Radio,
   Search,
   Shield,
   ShieldAlert,
@@ -35,6 +38,7 @@ import {
   rejectTeacherRequest,
   removeTeacher,
   saveModerationConfig,
+  setConversationModeEnabled,
 } from '../lib/workspaceService';
 import { SecurityIncidentsTab } from './SecurityIncidentsTab';
 import {
@@ -49,10 +53,36 @@ import type {
   TeacherDoc,
   TeacherFeedbackDoc,
   TeacherRequestDoc,
+  UserPresenceDoc,
   UserProfile,
+  UserRole,
 } from '../types';
 
-type AdminTab = 'approvals' | 'alerts' | 'security' | 'words' | 'teachers' | 'feedback';
+export type AdminTab =
+  | 'online'
+  | 'approvals'
+  | 'alerts'
+  | 'security'
+  | 'words'
+  | 'teachers'
+  | 'feedback';
+
+export const ONLINE_PRESENCE_WINDOW_MS = 180_000;
+
+export function isPresenceOnlineNow(user: UserPresenceDoc, nowMs: number): boolean {
+  if (!user.online || !user.lastSeenAt) return false;
+  const lastMs = user.lastSeenAt.toMillis?.() ?? 0;
+  return lastMs > 0 && nowMs - lastMs <= ONLINE_PRESENCE_WINDOW_MS;
+}
+
+const PRESENCE_ROLE_LABELS: Record<UserRole, string> = {
+  super_admin: 'מנהל על',
+  teacher: 'מורה',
+  editor: 'עורך מאגר',
+  domain_editor: 'מנהל תחום',
+  recommender: 'ממליץ תכנים',
+  student: 'תלמיד',
+};
 
 interface AdminPanelModalProps {
   open: boolean;
@@ -62,9 +92,11 @@ interface AdminPanelModalProps {
   alerts: ModerationAlertDoc[];
   floodIncidents: FloodIncidentDoc[];
   gatewayState: GatewayProtectionDoc | null;
+  presenceUsers?: UserPresenceDoc[];
   configuredWords: string[];
   hasCustomConfig: boolean;
   blockSending: boolean;
+  conversationEnabled?: boolean;
   onClose: () => void;
   onOpenRoom: (roomId: string) => void;
   onOpenRepository?: () => void;
@@ -85,17 +117,32 @@ function formatDateTime(ts?: { toDate: () => Date } | null): string {
   }
 }
 
+function formatRelativeSeen(ts: { toMillis: () => number; toDate: () => Date } | null | undefined, nowMs: number): string {
+  if (!ts) return 'לא ידוע';
+  try {
+    const diffMs = Math.max(0, nowMs - ts.toMillis());
+    if (diffMs < 60_000) return 'פעיל עכשיו';
+    const mins = Math.floor(diffMs / 60_000);
+    if (mins < 60) return `לפני ${mins} דק׳`;
+    return formatDateTime(ts);
+  } catch {
+    return '';
+  }
+}
+
 export function AdminPanelModal({
   open,
-  initialTab = 'approvals',
+  initialTab = 'online',
   me,
   allRooms,
   alerts,
   floodIncidents,
   gatewayState,
+  presenceUsers = [],
   configuredWords,
   hasCustomConfig,
   blockSending,
+  conversationEnabled = false,
   onClose,
   onOpenRoom,
   onOpenRepository,
@@ -104,9 +151,13 @@ export function AdminPanelModal({
   const isSuperAdmin = me.role === 'super_admin';
   const [tab, setTab] = useState<AdminTab>(initialTab);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [togglingConversation, setTogglingConversation] = useState(false);
   const [confirmCloseRoomId, setConfirmCloseRoomId] = useState<string | null>(null);
   const [confirmRemoveTeacherHash, setConfirmRemoveTeacherHash] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
+  const [presenceSearch, setPresenceSearch] = useState('');
+  const [presenceModeFilter, setPresenceModeFilter] = useState<'all' | 'practice' | 'chat'>('all');
+  const [presenceTick, setPresenceTick] = useState(() => Date.now());
 
   // Moderation words draft state
   const [wordsDraft, setWordsDraft] = useState<string[]>([]);
@@ -129,14 +180,21 @@ export function AdminPanelModal({
   useEffect(() => {
     if (open) {
       const restrictedTab = (initialTab === 'teachers' || initialTab === 'feedback') && !isSuperAdmin;
-      setTab(restrictedTab ? 'approvals' : initialTab);
+      setTab(restrictedTab ? 'online' : initialTab);
       setPanelError(null);
       setConfirmCloseRoomId(null);
       setConfirmRemoveTeacherHash(null);
       setWordsDraft(configuredWords);
       setBlockDraft(blockSending);
+      setPresenceTick(Date.now());
     }
   }, [open, initialTab, isSuperAdmin, configuredWords, blockSending]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const id = window.setInterval(() => setPresenceTick(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, [open]);
 
   useEffect(() => {
     if (!open || !isSuperAdmin) return;
@@ -236,6 +294,49 @@ export function AdminPanelModal({
     if (!q) return wordsDraft;
     return wordsDraft.filter((w) => normalizeWordEntry(w).includes(q));
   }, [wordsDraft, wordSearch]);
+
+  const sortedPresenceUsers = useMemo(() => {
+    const list = [...presenceUsers];
+    list.sort((a, b) => {
+      const aOnline = isPresenceOnlineNow(a, presenceTick) ? 1 : 0;
+      const bOnline = isPresenceOnlineNow(b, presenceTick) ? 1 : 0;
+      if (aOnline !== bOnline) return bOnline - aOnline;
+      const ta = a.lastSeenAt?.toMillis?.() ?? 0;
+      const tb = b.lastSeenAt?.toMillis?.() ?? 0;
+      return tb - ta;
+    });
+    return list;
+  }, [presenceUsers, presenceTick]);
+
+  const onlinePresenceUsers = useMemo(
+    () => sortedPresenceUsers.filter((u) => isPresenceOnlineNow(u, presenceTick)),
+    [sortedPresenceUsers, presenceTick],
+  );
+
+  const onlinePracticeCount = useMemo(
+    () => onlinePresenceUsers.filter((u) => u.mode === 'practice').length,
+    [onlinePresenceUsers],
+  );
+
+  const onlineChatCount = useMemo(
+    () => onlinePresenceUsers.filter((u) => u.mode === 'chat').length,
+    [onlinePresenceUsers],
+  );
+
+  const filteredPresenceUsers = useMemo(() => {
+    const q = presenceSearch.trim().toLowerCase();
+    return sortedPresenceUsers.filter((u) => {
+      if (presenceModeFilter !== 'all' && u.mode !== presenceModeFilter) return false;
+      if (!q) return true;
+      return (
+        u.displayName.toLowerCase().includes(q) ||
+        u.orgHandle.toLowerCase().includes(q) ||
+        u.domain.toLowerCase().includes(q) ||
+        u.stationLabel.toLowerCase().includes(q) ||
+        PRESENCE_ROLE_LABELS[u.role].toLowerCase().includes(q)
+      );
+    });
+  }, [sortedPresenceUsers, presenceSearch, presenceModeFilter]);
 
   if (!open) return null;
 
@@ -435,6 +536,27 @@ export function AdminPanelModal({
     }
   };
 
+  const handleToggleConversationMode = async () => {
+    if (!isSuperAdmin || togglingConversation) return;
+    setTogglingConversation(true);
+    setPanelError(null);
+    const nextEnabled = !conversationEnabled;
+    try {
+      await setConversationModeEnabled(me, nextEnabled);
+      onNotify(
+        nextEnabled
+          ? 'מצב שיחה הופעל מרחוק — כפתור "מעבר לשיחה" מוצג כעת למשתמשים'
+          : 'מצב שיחה הוסתר מרחוק — האפליקציה נפתחת במצב אימון בלבד',
+      );
+    } catch (err) {
+      setPanelError(
+        err instanceof Error ? err.message : 'שגיאה בעדכון הגדרת מצב שיחה מרחוק.',
+      );
+    } finally {
+      setTogglingConversation(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5"
@@ -473,9 +595,108 @@ export function AdminPanelModal({
           </button>
         </div>
 
+        {/* Remote Conversation Mode Feature Banner (Super Admin toggles, Teachers view live status) */}
+        <div className="px-5 sm:px-6 py-3 border-b border-slate-100 bg-slate-50/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <div
+              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
+                conversationEnabled
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-white border-slate-200 text-slate-500'
+              }`}
+            >
+              <MessageSquare className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs sm:text-sm font-bold text-slate-900">
+                  {isSuperAdmin ? 'שליטה מרחוק: מצב שיחה' : 'סטטוס מצב שיחה'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 text-[11px] font-bold rounded-md border ${
+                    conversationEnabled
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-slate-100 border-slate-200 text-slate-600'
+                  }`}
+                >
+                  {conversationEnabled ? 'מאופשר מרחוק' : 'מוסתר (מצב אימון בלבד)'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTab('online')}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-bold rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+                  <span>{onlinePresenceUsers.length} מחוברים כעת</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5">
+                {isSuperAdmin
+                  ? conversationEnabled
+                    ? 'כפתור "מעבר לשיחה" מוצג כעת במסך האימון לכל המשתמשים.'
+                    : 'האפליקציה נפתחת במצב אימון בלבד ומצב שיחה מוסתר עד להפעלה מרחוק.'
+                  : conversationEnabled
+                    ? 'מצב שיחה מאופשר מרחוק — ניתן לצפות במחוברים כעת ולפתוח חדרי שיחה.'
+                    : 'מצב שיחה מוסתר כעת עד להפעלה מרחוק על ידי מנהל העל. ניתן לראות מי מחובר כעת בלשונית "מחוברים כעת".'}
+              </p>
+            </div>
+          </div>
+
+          {isSuperAdmin && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={conversationEnabled}
+              disabled={togglingConversation}
+              onClick={() => void handleToggleConversationMode()}
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 ${
+                conversationEnabled
+                  ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-900 text-white'
+              }`}
+            >
+              {togglingConversation ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={`w-2 h-2 rounded-full ${
+                    conversationEnabled ? 'bg-white' : 'bg-slate-400'
+                  }`}
+                />
+              )}
+              <span>
+                {conversationEnabled ? 'הסתר מצב שיחה מרחוק' : 'הפעל מצב שיחה מרחוק'}
+              </span>
+            </button>
+          )}
+        </div>
+
         {/* Navigation Tabs */}
         <div className="px-5 sm:px-6 pt-3.5 pb-2 border-b border-slate-100 shrink-0 overflow-x-auto">
           <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl min-w-max">
+            <button
+              type="button"
+              onClick={() => setTab('online')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'online'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5 text-emerald-600" />
+              מחוברים כעת
+              <span
+                className={`px-1.5 py-0.5 text-[11px] font-bold rounded-md tabular-nums ${
+                  onlinePresenceUsers.length > 0
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {onlinePresenceUsers.length}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => setTab('approvals')}
@@ -596,6 +817,174 @@ export function AdminPanelModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto workspace-scroll p-5 sm:p-6 bg-[#FAFBFD]">
+          {tab === 'online' && (
+            <div className="space-y-4">
+              {/* Summary Metrics */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="bg-white border border-emerald-200/90 rounded-xl p-3">
+                  <div className="text-[11px] font-semibold text-emerald-700">מחוברים כעת</div>
+                  <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
+                    {onlinePresenceUsers.length}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200/90 rounded-xl p-3">
+                  <div className="text-[11px] font-semibold text-slate-500">במצב אימון</div>
+                  <div className="text-xl font-bold text-slate-900 tabular-nums mt-0.5">
+                    {onlinePracticeCount}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200/90 rounded-xl p-3">
+                  <div className="text-[11px] font-semibold text-slate-500">במצב שיחה</div>
+                  <div className="text-xl font-bold text-blue-700 tabular-nums mt-0.5">
+                    {onlineChatCount}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200/90 rounded-xl p-3">
+                  <div className="text-[11px] font-semibold text-slate-500">סה״כ רשומים</div>
+                  <div className="text-xl font-bold text-slate-700 tabular-nums mt-0.5">
+                    {sortedPresenceUsers.length}
+                  </div>
+                </div>
+              </div>
+
+              {/* Search & Mode Filter */}
+              <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={presenceSearch}
+                    onChange={(e) => setPresenceSearch(e.target.value)}
+                    placeholder="חפש לפי שם, כתובת ארגונית, עמדה או תפקיד..."
+                    className="w-full pr-8 pl-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-500"
+                  />
+                </div>
+                <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
+                  {(
+                    [
+                      ['all', 'הכל'],
+                      ['practice', 'באימון'],
+                      ['chat', 'בשיחה'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setPresenceModeFilter(key)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                        presenceModeFilter === key
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Connected Users List */}
+              {filteredPresenceUsers.length === 0 ? (
+                <div className="bg-white border border-slate-200/80 rounded-xl p-8 text-center text-xs text-slate-500 space-y-1.5">
+                  <p className="font-semibold text-slate-700">
+                    לא נמצאו משתמשים מחוברים התואמים לחיפוש.
+                  </p>
+                  <p>
+                    משתמשים שפתחו את האפליקציה בחשבון ארגוני מופיעים כאן בזמן אמת (גם במצב אימון וגם במצב שיחה).
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {filteredPresenceUsers.map((user) => {
+                    const isOnline = isPresenceOnlineNow(user, presenceTick);
+                    const isSelf = user.uid === me.uid;
+                    const orgAddress = `${user.orgHandle}@${user.domain}`;
+                    return (
+                      <div
+                        key={user.uid}
+                        className={`bg-white rounded-xl p-3.5 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isOnline ? 'border-emerald-200/90' : 'border-slate-200/80 opacity-75'
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                isOnline ? 'bg-emerald-500' : 'bg-slate-300'
+                              }`}
+                              title={isOnline ? 'מחובר כעת' : 'התנתק / לא פעיל'}
+                              aria-hidden="true"
+                            />
+                            <span className="text-sm font-bold text-slate-900 truncate">
+                              {user.displayName}
+                            </span>
+                            {isSelf && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-md">
+                                אתה
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700 rounded-md">
+                              {PRESENCE_ROLE_LABELS[user.role] || user.role}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border ${
+                                user.mode === 'chat'
+                                  ? 'bg-blue-50 border-blue-200 text-blue-800'
+                                  : 'bg-[#EFF8F3] border-[#C5E4D3] text-[#18442D]'
+                              }`}
+                            >
+                              {user.mode === 'chat' ? 'במצב שיחה' : 'במצב אימון'}
+                            </span>
+                          </div>
+
+                          <div className="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-slate-600" dir="ltr">
+                              {orgAddress}
+                            </span>
+                            {user.stationLabel && (
+                              <>
+                                <span>·</span>
+                                <span>עמדה: {user.stationLabel}</span>
+                              </>
+                            )}
+                            <span>·</span>
+                            <span className={isOnline ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
+                              {isOnline
+                                ? formatRelativeSeen(user.lastSeenAt, presenceTick)
+                                : `לא מחובר (${formatRelativeSeen(user.lastSeenAt, presenceTick)})`}
+                            </span>
+                          </div>
+                        </div>
+
+                        {!isSelf && (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard?.writeText(orgAddress).then(
+                                  () => onNotify(`כתובת המשתמש הועתקה: ${orgAddress}`),
+                                  () => onNotify(`כתובת המשתמש: ${orgAddress}`),
+                                );
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              העתק כתובת
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="bg-[#F0F7FC] border border-[#C5DFEF] rounded-xl p-3 text-xs text-[#173D5C] leading-relaxed">
+                הרשימה מתעדכנת בזמן אמת עבור כל משתמש המחובר בחשבון ארגוני (במסך האימון ובמצב שיחה). משתמשים שנכנסו למסך האימון כאורחים ללא לחיצה על &quot;כניסה&quot; אינם מופיעים עד להתחברותם.
+              </div>
+            </div>
+          )}
+
           {tab === 'approvals' && (
             <div className="space-y-6">
               {/* Pending approval queue */}

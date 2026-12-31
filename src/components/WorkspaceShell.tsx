@@ -112,6 +112,7 @@ import {
   isStaffRole,
   logFloodIncident,
   markMemberRead,
+  markMyPresenceOffline,
   rejectTeacherRequest,
   removeRepositoryRole,
   renameRoom,
@@ -123,6 +124,7 @@ import {
   submitRepositoryContribution,
   triggerGatewayBlock,
   updateUserStationLabel,
+  upsertMyPresence,
 } from '../lib/workspaceService';
 import {
   ANTI_FLOOD_LIMITS,
@@ -151,6 +153,7 @@ import type {
   RoomMemberDoc,
   SymbolToken,
   TeacherRequestDoc,
+  UserPresenceDoc,
   UserProfile,
   UserRateLimitDoc,
 } from '../types';
@@ -165,7 +168,11 @@ import {
 import { AacPictogram } from './AacPictogram';
 import { AboutModal } from './AboutModal';
 import { AccessibilityModal } from './AccessibilityModal';
-import { AdminPanelModal } from './AdminPanelModal';
+import {
+  AdminPanelModal,
+  isPresenceOnlineNow,
+  type AdminTab,
+} from './AdminPanelModal';
 import { ComposerSentenceTray } from './ComposerSentenceTray';
 import { CustomSymbolModal } from './CustomSymbolModal';
 import { FloodAlertModal } from './FloodAlertModal';
@@ -198,6 +205,7 @@ import { SafeExitButton } from './SafeExitButton';
 interface WorkspaceShellProps {
   me: UserProfile;
   userEmail: string;
+  conversationEnabled: boolean;
   initialOpenTeacherRequest?: boolean;
   onTeacherRequestOpened?: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
@@ -231,6 +239,7 @@ function formatDuration(startedAtMs: number, nowMs: number): string {
 export function WorkspaceShell({
   me,
   userEmail,
+  conversationEnabled,
   initialOpenTeacherRequest = false,
   onTeacherRequestOpened,
   onProfileUpdated,
@@ -288,9 +297,9 @@ export function WorkspaceShell({
   const [modalInitialTab, setModalInitialTab] = useState<'email' | 'code'>('code');
   const [modalInitialCode, setModalInitialCode] = useState('');
   const [adminOpen, setAdminOpen] = useState(false);
-  const [adminInitialTab, setAdminInitialTab] = useState<
-    'approvals' | 'alerts' | 'security' | 'words' | 'teachers' | 'feedback'
-  >('approvals');
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('online');
+  const [presenceUsers, setPresenceUsers] = useState<UserPresenceDoc[]>([]);
+  const [presenceTick, setPresenceTick] = useState(() => Date.now());
   const [roomsDrawerOpen, setRoomsDrawerOpen] = useState(false);
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
   const [infoDrawerTab, setInfoDrawerTab] = useState<RoomDrawerTab>('participants');
@@ -304,7 +313,7 @@ export function WorkspaceShell({
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [repoOpen, setRepoOpen] = useState(false);
-  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(true);
   const [termsOpen, setTermsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackSource, setFeedbackSource] = useState<FeedbackSource>('about');
@@ -416,10 +425,22 @@ export function WorkspaceShell({
   }, []);
 
   useEffect(() => {
+    if (!conversationEnabled && !practiceOpen) {
+      stopSpeech();
+      setModalOpen(false);
+      setRoomsDrawerOpen(false);
+      setInfoDrawerOpen(false);
+      setPracticeOpen(true);
+    }
+  }, [conversationEnabled, practiceOpen]);
+
+  useEffect(() => {
+    if (!conversationEnabled) return;
     try {
       const params = new URLSearchParams(window.location.search);
       const code = sanitizeStationCode(params.get('code') || '');
       if (code.length === LIMITS.STATION_CODE_LENGTH) {
+        setPracticeOpen(false);
         setModalInitialTab('code');
         setModalInitialCode(code);
         setModalOpen(true);
@@ -427,7 +448,7 @@ export function WorkspaceShell({
     } catch {
       // Ignore URL parse error in restricted contexts
     }
-  }, []);
+  }, [conversationEnabled]);
 
   const allManagedRooms = useMemo(() => {
     const map = new Map<string, RoomDoc>();
@@ -473,6 +494,11 @@ export function WorkspaceShell({
     newFloodIncidentsCount +
     pendingTeacherRequestsCount +
     newFeedbackCount;
+
+  const onlineUsersCount = useMemo(
+    () => (isStaff ? presenceUsers.filter((u) => isPresenceOnlineNow(u, presenceTick)).length : 0),
+    [isStaff, presenceUsers, presenceTick],
+  );
 
   const remoteGatewayBlockedUntilMs = gatewayState?.blocked
     ? (gatewayState.blockedUntil?.toMillis?.() ?? 0)
@@ -726,6 +752,72 @@ export function WorkspaceShell({
       },
     );
     return unsubscribe;
+  }, [isStaff, me.role, tenantDomain]);
+
+  // Live self presence heartbeat (both Practice & Chat modes)
+  const currentPresenceMode = practiceOpen || !conversationEnabled ? 'practice' : 'chat';
+  useEffect(() => {
+    void upsertMyPresence(me, currentPresenceMode, true);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        void upsertMyPresence(me, currentPresenceMode, true);
+      }
+    }, 55_000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void upsertMyPresence(me, currentPresenceMode, true);
+      }
+    };
+
+    const handlePageHide = () => {
+      void markMyPresenceOffline(me.uid);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [
+    me,
+    me.uid,
+    me.displayName,
+    me.stationLabel,
+    me.role,
+    me.domain,
+    me.orgHandle,
+    currentPresenceMode,
+  ]);
+
+  // Staff-only live subscription to connected organizational users
+  useEffect(() => {
+    if (!isStaff) {
+      setPresenceUsers([]);
+      return;
+    }
+    const q =
+      me.role === 'super_admin'
+        ? query(collection(db, 'presence'), limit(150))
+        : query(collection(db, 'presence'), where('tenantDomain', '==', tenantDomain), limit(150));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        setPresenceUsers(snapshot.docs.map((d) => d.data() as UserPresenceDoc));
+        setPresenceTick(Date.now());
+      },
+      (error) => {
+        console.warn('Could not subscribe to presence list:', error);
+      },
+    );
+    const tickId = window.setInterval(() => setPresenceTick(Date.now()), 30_000);
+    return () => {
+      unsubscribe();
+      window.clearInterval(tickId);
+    };
   }, [isStaff, me.role, tenantDomain]);
 
   // Same-domain live subscription for teacher-created custom symbols
@@ -1285,14 +1377,15 @@ export function WorkspaceShell({
 
   const handleSignOutClick = useCallback(() => {
     stopSpeech();
+    const cleanupPromises: Promise<unknown>[] = [markMyPresenceOffline(me.uid)];
     if (isStaff && openRoomsForTeacherRef.current.length > 0) {
-      const roomsToClose = [...openRoomsForTeacherRef.current];
-      void Promise.allSettled(roomsToClose.map((r) => closeAndWipeRoom(r, me.uid))).finally(() => {
-        onSignOut();
-      });
-      return;
+      for (const room of openRoomsForTeacherRef.current) {
+        cleanupPromises.push(closeAndWipeRoom(room, me.uid));
+      }
     }
-    onSignOut();
+    void Promise.allSettled(cleanupPromises).finally(() => {
+      onSignOut();
+    });
   }, [isStaff, me.uid, onSignOut]);
 
   const filteredRooms = useMemo(() => {
@@ -1738,28 +1831,39 @@ export function WorkspaceShell({
                 ? 'מוּכָן לְחִבּוּר'
                 : 'מוכן לחיבור';
 
-  if (practiceOpen) {
-    return (
-      <PracticeWorkspace
-        mode="member"
-        defaultNiqqud={isStudent}
-        customSymbols={combinedCustomSymbols}
-        userProfile={me}
-        userEmail={userEmail}
-        assignedDomains={myAssignedDomains}
-        onBack={() => setPracticeOpen(false)}
-        onSignOut={handleSignOutClick}
-      />
-    );
-  }
-
   return (
-    <div
-      dir="rtl"
-      className={`${
-        isEssential ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
-      } bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]`}
-    >
+    <>
+      {practiceOpen || !conversationEnabled ? (
+        <PracticeWorkspace
+          mode="member"
+          defaultNiqqud={isStudent}
+          customSymbols={combinedCustomSymbols}
+          userProfile={me}
+          userEmail={userEmail}
+          assignedDomains={myAssignedDomains}
+          conversationEnabled={conversationEnabled}
+          onlineUsersCount={isStaff ? onlineUsersCount : undefined}
+          onBack={() => {
+            if (conversationEnabled) setPracticeOpen(false);
+          }}
+          onSwitchToChat={conversationEnabled ? () => setPracticeOpen(false) : undefined}
+          onOpenAdminPanel={
+            isStaff
+              ? () => {
+                  setAdminInitialTab('online');
+                  setAdminOpen(true);
+                }
+              : undefined
+          }
+          onSignOut={handleSignOutClick}
+        />
+      ) : (
+        <div
+          dir="rtl"
+          className={`${
+            isEssential ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'
+          } bg-[#f6f8fb] flex flex-col pb-[env(safe-area-inset-bottom)]`}
+        >
       {/* Clean Single-Row Top Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 pt-[env(safe-area-inset-top)] shrink-0">
         <div
@@ -2012,7 +2116,9 @@ export function WorkspaceShell({
                                   ? 'teachers'
                                   : newFeedbackCount > 0 && me.role === 'super_admin'
                                     ? 'feedback'
-                                    : 'approvals',
+                                    : !conversationEnabled
+                                      ? 'online'
+                                      : 'approvals',
                           );
                           setAdminOpen(true);
                         }}
@@ -2022,11 +2128,18 @@ export function WorkspaceShell({
                           <Shield className="w-4 h-4 text-slate-700 shrink-0" />
                           <span>{me.role === 'super_admin' ? 'ניהול על ובקרה' : 'לוח ניהול ובקרה'}</span>
                         </span>
-                        {staffBadgeCount > 0 && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums">
-                            {staffBadgeCount}
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1">
+                          {onlineUsersCount > 0 && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-md tabular-nums">
+                              {onlineUsersCount} מחוברים
+                            </span>
+                          )}
+                          {staffBadgeCount > 0 && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-rose-500 text-white rounded-md tabular-nums">
+                              {staffBadgeCount}
+                            </span>
+                          )}
+                        </span>
                       </button>
                     )}
 
@@ -3455,7 +3568,10 @@ export function WorkspaceShell({
           onCloseAndWipeRoom={() => void handleCloseAndWipeActiveRoom()}
         />
       )}
+        </div>
+      )}
 
+      <div dir="rtl" className="contents">
       {/* Connect Modal */}
       <NewConversationModal
         open={modalOpen}
@@ -3491,9 +3607,11 @@ export function WorkspaceShell({
           alerts={alerts}
           floodIncidents={floodIncidents}
           gatewayState={gatewayState}
+          presenceUsers={presenceUsers}
           configuredWords={moderationWords}
           hasCustomConfig={hasCustomModConfig}
           blockSending={blockSending}
+          conversationEnabled={conversationEnabled}
           onClose={() => {
             stopSpeech();
             setAdminOpen(false);
@@ -3512,6 +3630,7 @@ export function WorkspaceShell({
         open={helpOpen}
         defaultAudience={isStudent ? 'student' : 'teacher'}
         initialTopicId={helpTopic}
+        conversationEnabled={conversationEnabled}
         onClose={() => {
           stopSpeech();
           setHelpOpen(false);
@@ -3722,6 +3841,7 @@ export function WorkspaceShell({
           {toast}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }

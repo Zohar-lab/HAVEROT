@@ -213,10 +213,7 @@
       const chatBox = findGoogleMeetChatBox();
       if (!chatBox) {
         await writeClipboard(text);
-        showPageToast(
-          'הטקסט הועתק ללוח — פתחו את חלונית הצ׳אט ב-Meet והדביקו (Ctrl+V)',
-          'warn',
-        );
+        showPageToast('הועתק ללוח (Ctrl+V)', 'warn');
         return { ok: false, target: 'meet' };
       }
 
@@ -226,11 +223,6 @@
           trySubmitGoogleMeetChat(chatBox);
         }, 50);
       }
-      if (inserted) {
-        showPageToast(
-          autoSend ? 'הטקסט הוכנס ונשלח בצ׳אט' : 'הטקסט הוכנס לתיבת הצ׳אט ב-Meet',
-        );
-      }
       return { ok: inserted, target: 'meet' };
     }
 
@@ -239,17 +231,13 @@
       await writeClipboard(text);
       let pasted = false;
       try {
-        // Attempt native paste where permitted; Docs normally restricts synthetic paste to clipboard + Ctrl+V
         pasted = document.execCommand('paste');
       } catch {
         pasted = false;
       }
-      showPageToast(
-        pasted
-          ? 'הטקסט הודבק למסמך Google Docs'
-          : 'הועתק ללוח — הדבק ב-Google Docs עם Ctrl+V',
-        pasted ? 'info' : 'warn',
-      );
+      if (!pasted) {
+        showPageToast('הועתק ללוח — הדבק עם Ctrl+V', 'warn');
+      }
       return { ok: true, target: 'docs' };
     }
 
@@ -261,12 +249,10 @@
         : null;
 
     if (targetEl && insertIntoEditable(targetEl, text, mode)) {
-      showPageToast('הטקסט הוכנס לשדה הפעיל');
       return { ok: true, target: 'generic' };
     }
 
     await writeClipboard(text);
-    showPageToast('סמנו שדה כתיבה והדביקו עם Ctrl+V (הטקסט הועתק)', 'warn');
     return { ok: false, target: 'clipboard' };
   }
 

@@ -28,6 +28,7 @@ interface AuthGateProps {
   deniedEmail?: string | null;
   authBusy: boolean;
   authError: string | null;
+  conversationEnabled?: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
   onOpenPractice?: () => void;
@@ -79,6 +80,7 @@ export function AuthGate({
   deniedEmail,
   authBusy,
   authError,
+  conversationEnabled = false,
   onSignIn,
   onSignOut,
   onOpenPractice,
@@ -508,6 +510,7 @@ export function AuthGate({
         open={helpOpen}
         defaultAudience="teacher"
         initialTopicId={helpTopic}
+        conversationEnabled={conversationEnabled}
         onClose={() => setHelpOpen(false)}
         onOpenAbout={() => setAboutOpen(true)}
       />

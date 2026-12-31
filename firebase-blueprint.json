@@ -1149,6 +1149,94 @@
         "updatedAt",
         "reviewedAt"
       ]
+    },
+    "AppFeatureConfig": {
+      "title": "AppFeatureConfig",
+      "description": "Global application feature flags managed remotely by Super Admin (e.g. enabling Conversation Mode).",
+      "type": "object",
+      "properties": {
+        "conversationEnabled": {
+          "type": "boolean"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["conversationEnabled", "updatedBy", "updatedAt"]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Live connected presence and active workspace mode (practice or chat) for signed-in organizational users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "orgHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "domain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
+        },
+        "tenantDomain": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?)+$"
+        },
+        "stationLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "teacher", "editor", "domain_editor", "recommender", "student"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["practice", "chat"]
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "orgHandle",
+        "domain",
+        "tenantDomain",
+        "stationLabel",
+        "role",
+        "mode",
+        "online",
+        "lastSeenAt"
+      ]
     }
   },
   "firestore": {
@@ -1160,13 +1248,17 @@
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
       "description": "Owner-isolated PII document storing the verified organizational email address."
     },
+    "/presence/{userId}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Live connected presence and workspace mode visible to Teachers (same tenant) and Super Admin."
+    },
     "/emailDirectory/{emailHash}": {
       "schema": { "$ref": "#/entities/EmailDirectoryEntry" },
       "description": "SHA-256 hash directory allowing exact-email lookup within the same tenant domain without exposing or enumerating emails."
     },
     "/stationCodes/{code}": {
       "schema": { "$ref": "#/entities/StationCode" },
-      "description": "Temporary 6-character LAN pairing codes mapped to open pairing rooms within the same tenant domain."
+      "description": "Temporary 6-character LAN pairing code mapped to open pairing rooms within the same tenant domain."
     },
     "/teachers/{emailHash}": {
       "schema": { "$ref": "#/entities/Teacher" },
@@ -1227,6 +1319,10 @@
     "/rooms/{roomId}/signals/{signalId}": {
       "schema": { "$ref": "#/entities/Signal" },
       "description": "WebRTC signaling documents for direct local DataChannel setup."
+    },
+    "/appConfig/{docId}": {
+      "schema": { "$ref": "#/entities/AppFeatureConfig" },
+      "description": "Global remote feature flags toggled by Super Admin."
     }
   }
 }

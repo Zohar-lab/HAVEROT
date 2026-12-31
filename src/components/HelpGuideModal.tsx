@@ -24,6 +24,7 @@ interface HelpGuideModalProps {
   open: boolean;
   defaultAudience: HelpAudience;
   initialTopicId?: HelpTopicId | null;
+  conversationEnabled?: boolean;
   onClose: () => void;
   onOpenAbout: () => void;
   onOpenFeedback?: () => void;
@@ -33,6 +34,7 @@ export function HelpGuideModal({
   open,
   defaultAudience,
   initialTopicId = null,
+  conversationEnabled = false,
   onClose,
   onOpenAbout,
   onOpenFeedback,
@@ -436,7 +438,11 @@ export function HelpGuideModal({
                 onClick={onClose}
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
               >
-                {isStudentTab ? 'חֲזָרָה לַשִּׂיחָה' : 'סגור מדריך'}
+                {isStudentTab
+                  ? conversationEnabled
+                    ? 'חֲזָרָה לַשִּׂיחָה'
+                    : 'חֲזָרָה לָאִמּוּן'
+                  : 'סגור מדריך'}
               </button>
               </div>
             </div>

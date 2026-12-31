@@ -65,7 +65,7 @@ function loadFrameUrl(targetUrl) {
     }
     if (emptyState) emptyState.classList.add('open');
     if (settingsPanel) settingsPanel.classList.add('open');
-    setStatus('נדרשת כתובת האפליקציה (GitHub Pages)', 'warn');
+    setStatus('נדרשת כתובת האתר', 'warn');
     return;
   }
 
@@ -74,13 +74,13 @@ function loadFrameUrl(targetUrl) {
     frame.classList.add('ready');
     frame.src = normalized;
   }
-  setStatus('טוען לוח מקלדת...');
+  setStatus('');
 }
 
 function saveAndLoadUrl(rawUrl) {
   const nextUrl = normalizeEmbedUrl(rawUrl);
   if (!nextUrl) {
-    setStatus('כתובת לא תקינה — נדרשת כתובת http/https מלאה', 'warn');
+    setStatus('כתובת לא תקינה', 'warn');
     return;
   }
   if (chrome.storage && chrome.storage.local) {
@@ -105,19 +105,16 @@ async function detectUrlFromActiveTab() {
   const activeTab = tabs && tabs[0];
   const tabUrl = activeTab && activeTab.url ? activeTab.url : '';
   if (!tabUrl || !/^https?:\/\//i.test(tabUrl)) {
-    setStatus('עברו ללשונית שבה פתוח האתר חברימ.ות ונסו שוב', 'warn');
+    setStatus('עברו ללשונית של האפליקציה', 'warn');
     return;
   }
   if (isStudioPreviewHost(tabUrl)) {
-    setStatus('זו כתובת תצוגה זמנית של AI Studio — פתחו את האתר ב-GitHub Pages או הזינו את כתובתו למעלה', 'warn');
+    setStatus('נדרשת כתובת האתר הקבוע (לא תצוגה זמנית)', 'warn');
     if (settingsPanel) settingsPanel.classList.add('open');
     return;
   }
-  if (
-    tabUrl.includes('meet.google.com') ||
-    tabUrl.includes('docs.google.com')
-  ) {
-    setStatus('הלשונית הנוכחית היא Meet/Docs — עברו ללשונית של האפליקציה או הדביקו כתובת', 'warn');
+  if (tabUrl.includes('meet.google.com') || tabUrl.includes('docs.google.com')) {
+    setStatus('עברו ללשונית של האפליקציה או הזינו כתובת', 'warn');
     return;
   }
   try {
@@ -126,7 +123,7 @@ async function detectUrlFromActiveTab() {
     if (urlInput) urlInput.value = normalizeEmbedUrl(cleanBase);
     saveAndLoadUrl(cleanBase);
   } catch {
-    setStatus('לא ניתן היה לקרוא את כתובת הלשונית', 'warn');
+    setStatus('לא ניתן לקרוא כתובת', 'warn');
   }
 }
 
@@ -145,7 +142,7 @@ if (frame) {
   frame.addEventListener('load', () => {
     if (!frame.getAttribute('src')) return;
     notifyFrameReady();
-    setStatus('מחובר לתוסף Chrome', 'ok');
+    setStatus('');
   });
 }
 
@@ -220,7 +217,6 @@ async function dispatchInsertToActiveTab(payload) {
 
   let result = await sendMessage();
 
-  // Inject content-script dynamically on demand for generic websites using activeTab + scripting
   if (result && result.missingReceiver && chrome.scripting) {
     try {
       await chrome.scripting.executeScript({
@@ -251,19 +247,7 @@ window.addEventListener('message', async (event) => {
 
     await copyClipboardBackup(text);
     const result = await dispatchInsertToActiveTab(data);
-
-    if (result && result.ok) {
-      setStatus(
-        result.target === 'meet'
-          ? 'הוזרק לצ׳אט ב-Google Meet'
-          : result.target === 'docs'
-            ? 'הועתק ללוח – הדבק ב-Docs עם Ctrl+V'
-            : 'הוזרק לשדה הפעיל בדף',
-        result.target === 'docs' ? 'warn' : 'ok',
-      );
-    } else {
-      setStatus('הועתק ללוח – הדבק עם Ctrl+V', 'warn');
-    }
+    setStatus('');
 
     if (frame && frame.contentWindow) {
       try {

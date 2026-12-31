@@ -13,6 +13,7 @@ import {
 } from './components/TermsOfUseModal';
 import { WorkspaceShell } from './components/WorkspaceShell';
 import { stopSpeech } from './hooks/useHebrewSpeech';
+import { useRemoteConversationEnabled } from './hooks/useRemoteConversationEnabled';
 import { readDemoLaunchParams, type DemoRole } from './lib/demoRoomEngine';
 import { auth, googleProvider, testConnection } from './lib/firebase';
 import { isAllowedOrgEmail } from './lib/validation';
@@ -34,6 +35,7 @@ function isEmbedKeyboardRoute(): boolean {
 }
 
 function WorkspaceApp() {
+  const { conversationEnabled } = useRemoteConversationEnabled();
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -42,7 +44,7 @@ function WorkspaceApp() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [openTeacherReqAfterAuth, setOpenTeacherReqAfterAuth] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(true);
   const [initialDemo] = useState(() => readDemoLaunchParams());
   const [demoOpen, setDemoOpen] = useState(initialDemo.active);
   const [demoRoomCode, setDemoRoomCode] = useState(initialDemo.roomCode);
@@ -52,7 +54,7 @@ function WorkspaceApp() {
     void testConnection();
   }, []);
 
-  // Ensure visitors offline or on networks blocking Firebase can still enter Demo / Practice mode
+  // Ensure visitors offline or on networks blocking Firebase can enter Practice mode quickly
   useEffect(() => {
     if (authReady) return undefined;
     const timeoutId = window.setTimeout(() => {
@@ -60,6 +62,13 @@ function WorkspaceApp() {
     }, 4_000);
     return () => window.clearTimeout(timeoutId);
   }, [authReady]);
+
+  // If Conversation Mode is disabled remotely while viewing Demo or Auth gateway, return to Practice Mode
+  useEffect(() => {
+    if (!conversationEnabled) {
+      setDemoOpen(false);
+    }
+  }, [conversationEnabled]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -101,7 +110,6 @@ function WorkspaceApp() {
 
           setProfile(synced);
           setTermsAccepted(accepted);
-          setPracticeOpen(false);
           setDemoOpen(false);
         } catch (err) {
           setAuthError(
@@ -145,18 +153,22 @@ function WorkspaceApp() {
       setProfile(null);
       setDeniedEmail(null);
       setTermsAccepted(false);
+      setPracticeOpen(true);
     } finally {
       setAuthBusy(false);
     }
   };
 
-  // Local Demo Mode ("שיח סמלים") bypasses auth & cloud loading completely
-  if (demoOpen) {
+  // Local Demo Mode ("שיח סמלים") is available only when Conversation Mode is enabled remotely
+  if (demoOpen && conversationEnabled) {
     return (
       <DemoWorkspace
         initialRoomCode={demoRoomCode}
         initialRole={demoRole}
-        onBack={() => setDemoOpen(false)}
+        onBack={() => {
+          setDemoOpen(false);
+          setPracticeOpen(true);
+        }}
         onOpenPractice={() => {
           setDemoOpen(false);
           setPracticeOpen(true);
@@ -187,17 +199,16 @@ function WorkspaceApp() {
           <div className="text-sm font-medium text-[#2571AD] -mt-1">
             מאמן תקשורת חליפית
           </div>
-          <p className="text-sm text-slate-500">טוען סביבת עבודה ארגונית...</p>
+          <p className="text-sm text-slate-500">טוען סביבת אימון...</p>
           <button
             type="button"
             onClick={() => {
-              setDemoRoomCode('DEMO1');
-              setDemoRole('student');
-              setDemoOpen(true);
+              setAuthReady(true);
+              setPracticeOpen(true);
             }}
             className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EFF8F3] hover:bg-[#dff2e7] border border-[#C5E4D3] text-[#18442D] text-xs font-semibold cursor-pointer transition-colors"
           >
-            פתח הדגמה מקומית מיד
+            פתח מצב אימון מיד
           </button>
         </div>
       </div>
@@ -209,17 +220,16 @@ function WorkspaceApp() {
       <PracticeWorkspace
         mode="guest"
         defaultNiqqud
-        onBack={() => setPracticeOpen(false)}
-        onSwitchToChat={() => {
-          setPracticeOpen(false);
-          setDemoRoomCode('DEMO1');
-          setDemoRole('student');
-          setDemoOpen(true);
-        }}
-        onSignIn={() => {
-          setPracticeOpen(false);
-          void handleSignIn();
-        }}
+        conversationEnabled={conversationEnabled}
+        onBack={() => setPracticeOpen(true)}
+        onSwitchToChat={
+          conversationEnabled
+            ? () => {
+                setPracticeOpen(false);
+              }
+            : undefined
+        }
+        onSignIn={() => void handleSignIn()}
       />
     );
   }
@@ -231,14 +241,19 @@ function WorkspaceApp() {
         deniedEmail={deniedEmail}
         authBusy={authBusy}
         authError={authError}
+        conversationEnabled={conversationEnabled}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         onOpenPractice={() => setPracticeOpen(true)}
-        onOpenDemo={() => {
-          setDemoRoomCode('DEMO1');
-          setDemoRole('student');
-          setDemoOpen(true);
-        }}
+        onOpenDemo={
+          conversationEnabled
+            ? () => {
+                setDemoRoomCode('DEMO1');
+                setDemoRole('student');
+                setDemoOpen(true);
+              }
+            : undefined
+        }
       />
     );
   }
@@ -249,14 +264,19 @@ function WorkspaceApp() {
         mode="signin"
         authBusy={authBusy}
         authError={authError}
+        conversationEnabled={conversationEnabled}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         onOpenPractice={() => setPracticeOpen(true)}
-        onOpenDemo={() => {
-          setDemoRoomCode('DEMO1');
-          setDemoRole('student');
-          setDemoOpen(true);
-        }}
+        onOpenDemo={
+          conversationEnabled
+            ? () => {
+                setDemoRoomCode('DEMO1');
+                setDemoRole('student');
+                setDemoOpen(true);
+              }
+            : undefined
+        }
         onRequestTeacherAccess={() => {
           setOpenTeacherReqAfterAuth(true);
           void handleSignIn();
@@ -292,6 +312,7 @@ function WorkspaceApp() {
     <WorkspaceShell
       me={profile}
       userEmail={getAuthenticatedOrgEmail(firebaseUser)}
+      conversationEnabled={conversationEnabled}
       initialOpenTeacherRequest={openTeacherReqAfterAuth}
       onTeacherRequestOpened={() => setOpenTeacherReqAfterAuth(false)}
       onProfileUpdated={setProfile}

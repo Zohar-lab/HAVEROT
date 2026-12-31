@@ -26,7 +26,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 8px 10px;
+        padding: 6px 10px;
         background: #ffffff;
         border-bottom: 1px solid #e2e8f0;
         flex-shrink: 0;
@@ -47,16 +47,13 @@
       .status {
         font-size: 11px;
         font-weight: 600;
-        color: #2563eb;
+        color: #b45309;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .status.ok {
-        color: #15803d;
-      }
-      .status.warn {
-        color: #b45309;
+      .status:empty {
+        display: none;
       }
       .btn {
         border: 1px solid #cbd5e1;
@@ -159,14 +156,14 @@
   <body>
     <div class="top-bar">
       <div class="status-wrap">
-        <span class="title">חברימ.ות — מקלדת ל-Meet / Docs</span>
-        <span id="ext-status" class="status">ממתין להגדרת כתובת האפליקציה</span>
+        <span class="title">חברימ.ות</span>
+        <span id="ext-status" class="status"></span>
       </div>
       <button id="toggle-settings-btn" type="button" class="btn">כתובת</button>
     </div>
 
     <div id="settings-panel" class="settings-panel">
-      <label for="app-url-input">כתובת האפליקציה שלך (למשל GitHub Pages):</label>
+      <label for="app-url-input">כתובת האתר:</label>
       <input
         id="app-url-input"
         type="url"
@@ -176,23 +173,18 @@
       <div class="presets">
         <button id="use-active-tab-btn" type="button" class="btn">קח מהלשונית הפתוחה</button>
         <button id="preset-local" type="button" class="btn">Localhost:3000</button>
-        <button id="save-url-btn" type="button" class="btn btn-primary">שמור וטען</button>
+        <button id="save-url-btn" type="button" class="btn btn-primary">שמור</button>
       </div>
-      <p class="hint">
-        טיפ: פתחו את אתר חברימ.ות (ב-GitHub Pages או בדומיין שלכם) ולחצו על &quot;קח מהלשונית
-        הפתוחה&quot; כדי לשמור את הכתובת אוטומטית.
-      </p>
     </div>
 
     <div id="empty-state" class="empty-state">
       <div class="empty-card">
-        <h2>חיבור ראשון של התוסף</h2>
+        <h2>הגדרת כתובת האפליקציה</h2>
         <p class="hint">
-          הזינו למעלה את כתובת האתר הפעיל של חברימ.ות (ב-GitHub Pages או בשרת שלכם), או עברו
-          ללשונית של האפליקציה ולחצו על הכפתור הבא:
+          פתחו את האתר של חברימ.ות ולחצו כאן, או הדביקו כתובת למעלה:
         </p>
         <button id="empty-detect-btn" type="button" class="btn btn-primary">
-          זהה כתובת מהלשונית הפתוחה
+          זהה מהלשונית הפתוחה
         </button>
       </div>
     </div>

@@ -8,7 +8,6 @@ import {
   type KeyboardEvent,
 } from 'react';
 import {
-  ArrowRight,
   BookOpen,
   CalendarClock,
   ChevronDown,
@@ -18,6 +17,7 @@ import {
   Keyboard as KeyboardIcon,
   LogIn,
   LogOut,
+  MessageSquare,
   MoreVertical,
   PanelRightClose,
   PenLine,
@@ -82,7 +82,6 @@ import { VisualScheduleModal } from './VisualScheduleModal';
 import {
   getFullRoleTitle,
   getManagementStatusLabel,
-  ModeToggleSwitch,
   UserRoleBadge,
 } from './WorkspaceHeaderMenus';
 
@@ -105,8 +104,11 @@ interface PracticeWorkspaceProps {
   userProfile?: UserProfile;
   userEmail?: string;
   assignedDomains?: string[];
-  onBack: () => void;
+  conversationEnabled?: boolean;
+  onlineUsersCount?: number;
+  onBack?: () => void;
   onSwitchToChat?: () => void;
+  onOpenAdminPanel?: () => void;
   onSignIn?: () => void;
   onSignOut?: () => void;
 }
@@ -152,8 +154,10 @@ export function PracticeWorkspace({
   userProfile,
   userEmail,
   assignedDomains = [],
-  onBack,
+  conversationEnabled = false,
+  onlineUsersCount,
   onSwitchToChat,
+  onOpenAdminPanel,
   onSignIn,
   onSignOut,
 }: PracticeWorkspaceProps) {
@@ -620,24 +624,12 @@ export function PracticeWorkspace({
             isEssential ? 'px-2 h-12 gap-1.5' : 'px-3 sm:px-5 lg:px-6 h-14 gap-2 sm:gap-3'
           }`}
         >
-          {/* Start (Right in RTL): Back + Compact Brand */}
+          {/* Start (Right in RTL): Compact Brand + Optional Back */}
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={mode === 'member' ? 'חזרה לשיחות' : 'חזרה למסך הכניסה'}
-              className="inline-flex items-center justify-center gap-1 w-8 h-8 min-[360px]:w-9 min-[360px]:h-9 sm:w-auto sm:h-auto sm:min-h-[38px] sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
-            >
-              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">
-                {effectiveNiqqud ? 'חֲזָרָה' : 'חזרה'}
-              </span>
-            </button>
-
             <img
               src="./logo.png"
               alt="לוגו חברימ.ות"
-              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0 hidden md:block"
+              className="w-8 h-8 rounded-xl border border-slate-200/80 bg-white object-contain shrink-0"
             />
 
             <span className={`brand-wordmark font-bold text-slate-900 truncate whitespace-nowrap leading-none ${isEssential ? 'hidden sm:inline text-base' : 'text-base sm:text-lg'}`}>
@@ -648,14 +640,20 @@ export function PracticeWorkspace({
             </span>
           </div>
 
-          {/* Center: Prominent Practice <-> Chat Switcher */}
-          <ModeToggleSwitch
-            activeMode="practice"
-            useNiqqud={effectiveNiqqud}
-            onSelectChat={mode === 'member' ? onBack : onSwitchToChat}
-          />
+          {/* Center: Prominent "מעבר לשיחה" button ONLY when enabled remotely by Super Admin */}
+          {conversationEnabled && onSwitchToChat ? (
+            <button
+              type="button"
+              onClick={onSwitchToChat}
+              aria-label={effectiveNiqqud ? 'מַעֲבָר לְשִׂיחָה' : 'מעבר לשיחה'}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <span>{effectiveNiqqud ? 'מַעֲבָר לְשִׂיחָה' : 'מעבר לשיחה'}</span>
+            </button>
+          ) : null}
 
-          {/* End (Left in RTL): User Identity Badge (member) + Speech toggle + Regulation Popover + Tools Popover */}
+          {/* End (Left in RTL): Admin/Sign-in + Identity Badge + Keyboard + Speech + Regulation + Tools */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {mode === 'member' && userProfile && (
               <button
@@ -669,6 +667,42 @@ export function PracticeWorkspace({
                   {activeDisplayName}
                 </span>
                 <UserRoleBadge role={userProfile.role} useNiqqud={effectiveNiqqud} />
+              </button>
+            )}
+            {onOpenAdminPanel && (
+              <button
+                type="button"
+                onClick={onOpenAdminPanel}
+                aria-label={activeUserRole === 'super_admin' ? 'ניהול על ובקרה' : 'לוח ניהול ובקרה'}
+                title={
+                  typeof onlineUsersCount === 'number'
+                    ? `${activeUserRole === 'super_admin' ? 'ניהול על ובקרה' : 'לוח ניהול ובקרה'} (${onlineUsersCount} מחוברים כעת)`
+                    : activeUserRole === 'super_admin'
+                      ? 'ניהול על ובקרה'
+                      : 'לוח ניהול ובקרה'
+                }
+                className="inline-flex items-center justify-center gap-1.5 h-8 min-[360px]:h-9 sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Shield className="w-3.5 h-3.5 shrink-0" />
+                <span>{activeUserRole === 'super_admin' ? 'ניהול על' : 'ניהול'}</span>
+                {typeof onlineUsersCount === 'number' && onlineUsersCount > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 rounded-md tabular-nums leading-none">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                    {onlineUsersCount}
+                  </span>
+                )}
+              </button>
+            )}
+            {mode === 'guest' && onSignIn && (
+              <button
+                type="button"
+                onClick={onSignIn}
+                aria-label="כניסה לחשבון ארגוני"
+                title="כניסה לחשבון ארגוני"
+                className="inline-flex items-center justify-center gap-1.5 h-8 min-[360px]:h-9 sm:min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span className="hidden sm:inline">כניסה</span>
               </button>
             )}
             <button
@@ -871,6 +905,32 @@ export function PracticeWorkspace({
                             {getFullRoleTitle(activeUserRole, effectiveNiqqud)}
                           </span>
                         </div>
+
+                        {onOpenAdminPanel && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setToolsMenuOpen(false);
+                              onOpenAdminPanel();
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-900 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer text-right"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Shield className="w-4 h-4 text-slate-800 shrink-0" />
+                              <span>
+                                {activeUserRole === 'super_admin'
+                                  ? 'ניהול על ובקרה (הפעלת שיחה)'
+                                  : 'לוח ניהול ובקרה'}
+                              </span>
+                            </span>
+                            {typeof onlineUsersCount === 'number' && onlineUsersCount > 0 && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-md tabular-nums">
+                                {onlineUsersCount} מחוברים
+                              </span>
+                            )}
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -1350,9 +1410,13 @@ export function PracticeWorkspace({
           <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <LicenseBadges compact />
             <span className="text-[11px] text-slate-400">
-              {mode === 'guest'
-                ? 'לשיחות משותפות בזמן אמת יש להתחבר לחשבון רשום בדפדפן'
-                : 'מצב תרגול אישי'}
+              {conversationEnabled
+                ? mode === 'guest'
+                  ? 'מצב שיחה מאופשר מרחוק — ניתן לעבור לשיחה לאחר התחברות'
+                  : 'מצב תרגול אישי · ניתן לעבור לשיחה מהסרגל העליון'
+                : mode === 'guest'
+                  ? 'מצב אימון והקראה אישי'
+                  : 'מצב אימון ותרגול אישי'}
             </span>
           </div>
         </footer>
@@ -1432,6 +1496,7 @@ export function PracticeWorkspace({
         open={helpOpen}
         defaultAudience={mode === 'guest' ? 'student' : 'teacher'}
         initialTopicId={helpTopic}
+        conversationEnabled={conversationEnabled}
         onClose={() => setHelpOpen(false)}
         onOpenAbout={() => setAboutOpen(true)}
       />

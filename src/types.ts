@@ -309,3 +309,24 @@ export interface CustomSymbolDoc {
   createdBy: string;
   createdAt?: Timestamp | null;
 }
+
+export interface AppFeatureConfigDoc {
+  conversationEnabled: boolean;
+  updatedBy: string;
+  updatedAt?: Timestamp | null;
+}
+
+export type UserPresenceMode = 'practice' | 'chat';
+
+export interface UserPresenceDoc {
+  uid: string;
+  displayName: string;
+  orgHandle: string;
+  domain: AllowedDomain;
+  tenantDomain: string;
+  stationLabel: string;
+  role: UserRole;
+  mode: UserPresenceMode;
+  online: boolean;
+  lastSeenAt?: Timestamp | null;
+}

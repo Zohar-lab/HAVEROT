@@ -64,6 +64,7 @@ import type {
   StationCodeDoc,
   SymbolToken,
   TeacherRequestDoc,
+  UserPresenceMode,
   UserProfile,
   UserRateLimitDoc,
   UserRole,
@@ -1806,5 +1807,59 @@ export async function deleteCustomSymbol(symbolId: string): Promise<void> {
     await deleteDoc(doc(db, 'customSymbols', symbolId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function setConversationModeEnabled(
+  me: UserProfile,
+  enabled: boolean,
+): Promise<void> {
+  const path = 'appConfig/features';
+  try {
+    await setDoc(doc(db, 'appConfig', 'features'), {
+      conversationEnabled: Boolean(enabled),
+      updatedBy: me.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function upsertMyPresence(
+  me: UserProfile,
+  mode: UserPresenceMode,
+  online = true,
+): Promise<void> {
+  const path = `presence/${me.uid}`;
+  const displayName = sanitizeText(me.displayName, LIMITS.DISPLAY_NAME_MAX) || me.orgHandle;
+  const stationLabel = sanitizeText(me.stationLabel, LIMITS.STATION_LABEL_MAX);
+  try {
+    await setDoc(doc(db, 'presence', me.uid), {
+      uid: me.uid,
+      displayName,
+      orgHandle: me.orgHandle,
+      domain: me.domain,
+      tenantDomain: getTenantDomain(me.domain),
+      stationLabel,
+      role: me.role,
+      mode,
+      online,
+      lastSeenAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn('Presence heartbeat skipped:', path, error);
+  }
+}
+
+export async function markMyPresenceOffline(uid: string): Promise<void> {
+  if (!uid) return;
+  try {
+    await updateDoc(doc(db, 'presence', uid), {
+      online: false,
+      lastSeenAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal during sign-out or page unload
   }
 }
